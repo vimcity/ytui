@@ -2,7 +2,7 @@
 
 **Your creators. Your pace.** An intentional, local-first video inbox. Manually chosen creators, chronological uploads, no recommendations, trending, autoplay, or telemetry. Search YouTube deliberately or open a video link without visiting its homepage.
 
-The primary app is **TypeScript + Bun + OpenTUI React**. Rust/Ratatui remains the fallback and legacy migration entry point; new media and import commands belong to OpenTUI. See the [full review](docs/REVIEW.md) and [roadmap](docs/ROADMAP.md).
+The app is **TypeScript + Bun + OpenTUI React**. The old Rust/Ratatui UI has been removed. A small Rust utility remains only for one-time migration of legacy TSV files. See the [full review](docs/REVIEW.md) and [roadmap](docs/ROADMAP.md).
 
 ## Launch
 
@@ -15,12 +15,12 @@ task run                    # typecheck, compile, launch current OpenTUI build
 
 Dependencies: Bun, Task, and—only for explicit media actions—yt-dlp, mpv, curl. The checked-in Taskfile uses offline/frozen dependency installation, so a new machine must populate its dependencies first. Do not silently switch registries or install other tools after an access/service failure.
 
-The standalone binary is `target/release/ytui-opentui` (Bun and the native OpenTUI renderer included). `task run:rust` launches the older Rust fallback. Don't run two writers on the same library.
+The standalone binary is `target/release/ytui-opentui` (Bun and the native OpenTUI renderer included). The one-time legacy importer is separate and is not another app.
 
 ## Current OpenTUI behavior
 
 - Loads your existing local `library.json`; opening the app never refreshes creators or fetches thumbnails.
-- Library / video list / selected-video detail layout. Compact windows prioritize videos by default. Below 100 columns or 24 rows, the focused pane fills the body; h opens Library, l returns to Videos, and Tab reaches Details. Wider/taller windows retain split layouts. Shrinking from a sidebar-focused layout surfaces videos automatically. The footer shows complete shortcuts that fit the current width; `?` opens full help and the last status.
+- Library / video list / selected-video detail layout. Compact windows prioritize videos by default. Below 90 columns or 24 rows, the focused pane fills the body; h opens Library, l returns to Videos, and Tab reaches Details. Compact browsing keeps the selected thumbnail and title visible in a top preview using no more than a third of the screen, above the navigable list or sidebar. At 90–119 columns, Library and Videos share the remaining body side by side; Details expands separately with the cached thumbnail beside the text. At 120+ columns, all three panes are visible. Shrinking from a sidebar-focused layout surfaces videos automatically. A single-row header offers clickable Library/Videos/Details tabs; the footer shows a small set of complete keycap hints. Idle status is hidden; note counts and concise notices appear only when needed. Full file paths and diagnostics remain in `?` → `!`. Undersized windows show a centered resize card with the current and minimum dimensions.
 - Inbox, Watch Later, Viewed/history, Liked, Library, Imported visits and Downloads; collapsed Creators/Playlists/Archive groups, and offline title/creator/state/duration/date filtering.
 - The decision cycle is removed. Existing decision labels and notes are preserved in library exports, not silently deleted.
 - Explicit creator and playlist management via `p`, bounded downloads, local-first playback and mpv resume, optional detached transcript/summary note jobs and Neovim handoff, and homelab feed export.
@@ -28,9 +28,9 @@ The standalone binary is `target/release/ytui-opentui` (Bun and the native OpenT
 - Explicit lightweight creator/all-creators refresh, with up to three creators in parallel by default. Configured limits/timeouts; completed/active/new/existing counts, cancellation and per-creator durable commits.
 - Local saved/watched/dismissed state. Refresh preserves user state, discovery timestamps, and existing detailed metadata omitted by a sparse response.
 - mpv video/audio launch, visible failures, one tracked player, explicit stop, independent playback after TUI quit. Launch does not mark watched.
-- Description, release date/duration, counts, and cached images where available. Counts aren't rankings. Unknown fields stay unknown; approximate dates aren't presented as exact extraction evidence.
+- Description, release date/duration, counts, and cached images where available. The source URL scrolls with the description; link controls appear only when Details is focused. Counts aren't rankings. Unknown fields stay unknown; approximate dates aren't presented as exact extraction evidence.
 - Explicit English caption export and optional summarizer-script handoff; comment export with extractor/sample limits.
-- Validated TOML, five theme presets and RGB overrides, private atomic library/export writes, and a writer lock shared with the Rust fallback.
+- Validated TOML, five theme presets and RGB overrides, private atomic library/export writes, and a single-writer lock.
 
 **Management:** `p` opens a command prompt for creator follow/unfollow and playlist CRUD/membership/order (examples below). These are explicit commands, not a mouse/dialog editor.
 
@@ -111,7 +111,7 @@ Fixture and compiled-binary PTY verification is offline; live YouTube search ava
 
 - Config: `$XDG_CONFIG_HOME/ytui/config.toml`, otherwise `~/.config/ytui/config.toml`.
 - Data: `$XDG_DATA_HOME/ytui/library.json`, otherwise `~/.local/share/ytui/library.json`.
-- `library.lock`: OS writer lock shared with Rust. Do not remove the lock file to bypass an active writer.
+- `library.lock`: OS writer lock. Do not remove it to bypass an active writer.
 - Captions: `transcripts/<video-id>.txt` beneath the data directory.
 - Notes: `~/Documents/org/yt-notes/` (or root-level `notes_directory` override).
 - Durable note queue: `note-queue.json` in the data directory.
@@ -119,7 +119,7 @@ Fixture and compiled-binary PTY verification is offline; live YouTube search ava
 - Comments: `comments/<video-id>-comments.txt`.
 - Thumbnails: `thumbnails/<video-id>-<mode>.img`.
 
-Frappé remains the default, now with Frappé blue (`#8caaee`) accents and a stronger surface selection instead of mauve/pink. Explicit `[colors]` overrides still take precedence. No config file is required. See [config.example.toml](config.example.toml); don't overwrite an existing user config merely to change a setting.
+Frappé remains the default, now with Frappé red (`#e78284`) accents and a stronger surface selection while keeping the dark Frappé surfaces. Explicit `[colors]` overrides still take precedence. No config file is required. See [config.example.toml](config.example.toml); don't overwrite an existing user config merely to change a setting.
 
 ```toml
 theme = "catppuccin-frappe"
@@ -147,8 +147,6 @@ For rich details, select a video and press `m`. Only that video's needed fields 
 
 The 16 MiB command-output cap remains. An oversized result is rejected before commit; earlier successful creator updates stay saved. First failure/cancel stops queued work and cancels/reaps the other workers. No automatic retry through another provider occurs. Parallelism is deliberately small to avoid hammering YouTube; no live-service timing guarantee is made.
 
-The Rust fallback still refreshes serially and uses its older extraction strategy. It accepts the shared concurrency setting for config compatibility, but does not use the OpenTUI worker pool.
-
 ### Thumbnails
 
 Startup is cache-only, **even with thumbnails enabled**. After keyboard navigation or a mouse click, the selected local video's missing thumbnail loads after a short debounce. Submitted search/URL results also fetch visible-row thumbnails in one serialized, cancellable worker. Cache reuse, bounded size/time, fixed HTTPS endpoints and no redirects apply. `i` forces retry; `thumbnail_mode = "off"` disables images. `url` uses YouTube; `dearrow` prefers DeArrow, with a separately cached YouTube fallback only for a successful empty response. Network/access failures surface without switching services. No thumbnail interaction automatically saves a video or plays it.
@@ -159,7 +157,7 @@ DeArrow uses the [documented thumbnail endpoint](https://wiki.sponsor.ajay.app/w
 
 Press `t` to queue transcript-only Org notes for the highlighted/Space-selected videos. Missing transcripts fetch English creator/auto captions in a bounded worker; source cue timestamps are retained for newly fetched note transcripts. Older cached plain transcripts remain plain—missing times are not invented. Empty/failed requests never fabricate captions or trigger ASR/cloud fallback.
 
-Primary note jobs do **not** execute `transcript_script`. That setting remains available to the legacy Rust caption-export workflow, where user-chosen executable scripts can send data elsewhere; it is not a sandbox. The model workflow below uses its explicitly configured endpoint instead.
+Primary note jobs do **not** execute `transcript_script`. The optional user-chosen script is used only by the explicit caption-export workflow and can send data elsewhere; it is not a sandbox. The model workflow below uses its explicitly configured endpoint instead.
 
 ### Comments
 
@@ -186,7 +184,7 @@ Close the TUI. Point the **new primary binary** at the extracted folder (not the
 - Watch Later sets saved state for newly imported videos. Existing local saved/watched/dismissed choices are not reset on reimport.
 - Likes get a separate `liked` flag and local playlist—not Watch Later. JSON watch history records deduplicated visit times, **not completion**. HTML history is reported unsupported; select JSON in Takeout.
 - Missing creators stay unknown (`channel_id = ""`), never a fabricated UC identity. Imported-only videos do not subscribe creators or enter Inbox. Press `m` explicitly to resolve sparse details by video ID; bulk metadata fetching is not implied.
-- Malformed recognized files fail before commit; skipped invalid/unavailable rows are counted. No sources or Google account data are modified. The Rust fallback's earlier unsafe Takeout importer is disabled in favor of this primary command.
+- Malformed recognized files fail before commit; skipped invalid/unavailable rows are counted. No sources or Google account data are modified. This OpenTUI CLI is the supported Takeout importer.
 
 Formats are fixture-tested, not yet verified against your own Takeout archive. Original Takeout files remain authoritative for recovering unavailable/missing data. Older imports made by earlier builds are not silently rewritten.
 
@@ -306,10 +304,10 @@ Already migrated user libraries don't need this on every launch:
 ```sh
 task migrate
 # Or:
-./target/release/ytui --import-legacy --legacy-dir /path/to/legacy/config
+cargo run --bin ytui-legacy-import -- --legacy-dir /path/to/legacy/config
 ```
 
-The Rust migration reads `subscriptions.tsv` and `watch-later.tsv` into the JSON library, validates IDs, ignores old ANSI display columns, and leaves source files untouched. Seconds and clock-formatted durations are accepted. Missing/error sources are not reported as successful imports. No network refresh is part of migration. JSON becomes the source of truth; editing TSVs afterward does not continuously sync them.
+The standalone migration utility reads `subscriptions.tsv` and `watch-later.tsv` into the JSON library, validates IDs, ignores old ANSI display columns, and leaves source files untouched. Seconds and clock-formatted durations are accepted. Missing/error sources are not reported as successful imports. No network refresh is part of migration. JSON becomes the source of truth; editing TSVs afterward does not continuously sync them.
 
 ## Verify
 
@@ -317,13 +315,12 @@ The Rust migration reads `subscriptions.tsv` and `watch-later.tsv` into the JSON
 task verify
 ```
 
-This runs both OpenTUI and Rust tests, TypeScript checks, strict Clippy, builds, and both compiled-binary PTY suites. Individual tasks:
+This runs OpenTUI tests, TypeScript checks, migration-utility tests, strict Clippy, builds, and the OpenTUI compiled-binary PTY suites. Individual tasks:
 
 ```sh
 task opentui:test
 task opentui:typecheck
 task opentui:smoke
-task smoke                    # retained Rust PTY suite
 task doctor
 ```
 

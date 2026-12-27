@@ -1,7 +1,7 @@
 theme = "catppuccin-frappe"
 videos_per_creator = 15 # 1–50, fetched only on an explicit refresh
 timeout_seconds = 90 # 5–300 per command
-refresh_concurrency = 3 # OpenTUI: 1–4 simultaneous creator checks; Rust fallback is serial
+refresh_concurrency = 3 # OpenTUI: 1–4 simultaneous creator checks
 
 yt_dlp = "yt-dlp"
 mpv = "mpv"
@@ -24,7 +24,7 @@ comments_limit = 100 # C exports at most this many comments on explicit request
 # panel = "#414559"
 # text = "#c6d0f5"
 # muted = "#a5adce"
-# accent = "#8caaee" # Frappé blue (default)
+# accent = "#e78284" # Frappé red (default)
 # green = "#a6d189"
 # warning = "#e5c890"
 # border = "#626880"

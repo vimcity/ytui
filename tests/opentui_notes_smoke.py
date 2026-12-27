@@ -9,8 +9,8 @@ import termios
 import tempfile
 import time
 
-import pty_smoke
-from pty_smoke import Session, write_executable
+import pty_session as pty_smoke
+from pty_session import Session, write_executable
 from terminal_frame import frame
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -153,7 +153,7 @@ while True:
             worker_pid = requests()[0]["worker_pid"]
             assert worker_pid != first.pid, "TUI still owns note execution"
             first.send("k")
-            first.wait(lambda: "Focus: videos" in frame(first.output), "browsing remains active")
+            first.wait(lambda: "Fixture video 0" in frame(first.output), "browsing remains active")
             first.send("\r")
             first.wait(lambda: pidfile.exists(), "fake player started")
             player_pid = int(pidfile.read_text())

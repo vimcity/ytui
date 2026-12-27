@@ -11,22 +11,17 @@ This is an intentional creator inbox, not an alternative algorithmic YouTube hom
 - Do not turn missing captions into invented transcripts or titles. Preserve provenance and unknown metadata.
 - Do not modify another installed `ytui`, old shell TSVs, or browser credentials without explicit consent.
 
-Read `docs/ROADMAP.md` before extending scope. Keep shipping status in README accurate. The primary UI is OpenTUI; Rust/Ratatui remains the fallback until parity is complete.
+Read `docs/ROADMAP.md` before extending scope. Keep shipping status in README accurate. OpenTUI is the only app UI. Rust is retained only as a one-time legacy TSV migration utility.
 
 ## Structure
 
-- `model.rs`: domain types, invariants, pure library operations.
-- `storage.rs`: XDG paths, library version validation, single-writer lock, atomic writes.
-- `config.rs`: typed/validated TOML, presets, color overrides.
-- `provider.rs`: creator URL allowlist, bounded anonymous yt-dlp subprocess, metadata decoding.
-- `app.rs`: state transitions, worker results, subprocess lifecycle, input and terminal event loop.
-- `ui.rs`: Ratatui rendering and snapshot tests.
-- `main.rs`: Rust CLI wiring and migration/fallback entry point.
+- `src/main.rs`: one-time legacy TSV migration CLI.
+- `src/model.rs` and `src/storage.rs`: migration validation and atomic library update; not used by the running app.
 - `opentui/src/index.tsx`: Bun/OpenTUI renderer entry point.
 - `opentui/src/App.tsx`: responsive React terminal shell; keep layout declarative and componentized.
 - `opentui/src/model.ts`: schema validation and pure views over the shared JSON library.
 - `opentui/src/config.ts`: validated TOML; do not replace with regex parsing.
-- `opentui/src/storage.ts`: session flock shared with Rust, private durable atomic commits.
+- `opentui/src/storage.ts`: private durable atomic commits and the app's single-writer lock.
 - `opentui/src/process.ts`: bounded command runner, abort/reap, tracked singleton player.
 - `opentui/src/services.ts`: flat discovery/merge, projected cached per-video details, exports, bounded thumbnail fetch.
 - `opentui/src/indexing.ts`: explicit missing-video-details batches; counts-only progress, fail-fast cancellation and state preservation.
@@ -57,7 +52,7 @@ Read `docs/ROADMAP.md` before extending scope. Keep shipping status in README ac
 - Keep Frappé the default. Validate color overrides. Test small terminal sizes and Unicode.
 - Add dependencies only for actual requirements. Match rustfmt/TypeScript checks; avoid speculative abstractions and unnecessary framework code.
 - OpenTUI image layout must use explicit large detail regions and responsive split/stack layouts. Never put the primary thumbnail into a fixed tiny footer strip.
-- Keep the OpenTUI shell and Rust fallback on the same XDG config/data paths and OS lock. Do not create a second library format.
+- OpenTUI owns normal app startup and storage. The legacy importer is opt-in only and must preserve the existing library format.
 - Persist through LibraryStore, outside React updater callbacks. Only update React after commit succeeds; preserve unknown/discovery fields during refresh.
 - Thumbnail startup is cache-only. Submitted search/URL results may fetch visible-row and highlighted thumbnails in a bounded, cancellable background worker when enabled; After explicit keyboard navigation or clicking a video, the highlighted local video may fetch its thumbnail in a debounced cancellable worker; `i` forces a retry. Do not hand remote URLs directly to native image components.
 - Test final captured frames, not raw repaint substrings. Cursor-positioned terminal diffs are not plain text.

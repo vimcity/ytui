@@ -31,10 +31,6 @@ impl Storage {
         Ok(Self { dir, _lock: lock })
     }
 
-    pub fn data_dir(&self) -> &Path {
-        &self.dir
-    }
-
     pub fn load(&self) -> Result<Library> {
         let path = self.dir.join("library.json");
         let data = match fs::read(&path) {

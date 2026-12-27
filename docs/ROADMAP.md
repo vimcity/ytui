@@ -6,7 +6,7 @@
 
 The original request explored recommendations, Google sign-in, local AI, transcripts, and a much bigger YouTube client. The final instruction rejected algorithms and discovery-driven consumption. That direction governs all phases below, with a subsequent user-approved clarification: explicit query-based YouTube search and direct video URL opening are intentional retrieval, not unsolicited discovery. Search results stay temporary and separate from the chronological Inbox; no automatic subscription, saving, playback, or search while typing. YouTube determines remote result ordering.
 
-TypeScript + Bun + OpenTUI React is now the primary UI stack. The existing Rust + Ratatui implementation remains the tested fallback while parity is ported. External yt-dlp handles YouTube extraction; external mpv handles playback. We do not embed a browser, libmpv, or a recommendation engine. Playback/network latency is a separate concern from UI responsiveness.
+TypeScript + Bun + OpenTUI React is the app's only UI. The former Rust + Ratatui fallback has been removed. A small Rust CLI remains solely for one-time legacy TSV migration. External yt-dlp handles YouTube extraction; external mpv handles playback. We do not embed a browser, libmpv, or a recommendation engine. Playback/network latency is a separate concern from UI responsiveness.
 
 The shell ytui and the existing `youtube-tui` checkout are reference points for behavior and prior failures, not sources copied into this implementation. Keep the new app independent until the user approves migration.
 
@@ -14,7 +14,7 @@ The shell ytui and the existing `youtube-tui` checkout are reference points for 
 
 **OpenTUI implemented:** offline shared library; explicit search/URL previews with bounded visible-row thumbnails, per-session thumbnail source choice, semantic metadata colors, selectable/clickable description links with internal YouTube navigation, local query recall, typed state/date/duration filters; collapsed creator/playlist/archive sidebar groups, explicit bounded missing-metadata indexing (`Shift-Y`, 50 at a time, two workers); creator and playlist commands; streaming/local playback with mpv-owned resume; bounded explicit video/audio downloads and confirmed deletion; preview-token/backup Takeout subscriptions/Watch Later/likes/playlists/optional JSON visit history; optional local-model summary/Q&A and full-transcript Org note exports, durable detached CLI note worker with explicit interrupted-job resume, Neovim handoff, independent mpv lifetime; private library export and homelab feed generation. Decision cycling has been removed; stored labels/notes are preserved. Refresh remains flat, bounded and explicit; local state is authoritative.
 
-**Rust fallback:** legacy TSV migration and offline demo retained. Updated Rust preserves extension fields (likes/history/download metadata) and accepts explicitly unknown imported creator IDs. The earlier unsafe Rust Takeout implementation is disabled; use the primary CLI. Close old binaries before writing new extended data.
+**Legacy migration:** the Rust utility imports old TSV files into the OpenTUI library. It is not an interactive app and is not involved in ordinary startup, refresh, or storage operations.
 
 **Not implemented/verified:** transcript language picker, ASR, Google/OAuth sync, playback IPC/live position, cross-device progress synchronization, undo, indexed large-library storage, model installation, remote homelab deployment/authentication setup. Downloads are one explicit job at a time, not a durable queued scheduler. Service/model quality, live DeArrow, and the user's actual Takeout format remain unverified. Homelab output is files/RSS plus documented private hosting, not a deployed server.
 
@@ -38,22 +38,16 @@ For each slice:
 
 | Module | Responsibility |
 | --- | --- |
-| `model.rs` | Stable identities; domain validation; finite views; merge without losing user intent; local playlist operations |
-| `storage.rs` | XDG paths, exclusive writer lock, schema check, atomic replacement and durability |
-| `config.rs` | Typed defaults, bounded settings, executable paths, validated palettes |
-| `provider.rs` | Accepted creator URL normalization, anonymous bounded yt-dlp execution, metadata decoding |
-| `app.rs` | State transitions, background worker messages, cancellation/player lifecycle, keyboard handling |
-| `ui.rs` | Calm text-first layout, dialogs, focus, responsive terminal rendering |
-| `main.rs` | Rust CLI entry, migration, config/storage assembly, demo and preview |
-| `opentui/src/index.tsx` | Headless CLI dispatch; lazily loads the TUI |
+| `opentui/src/index.tsx` | CLI dispatch; lazily loads the TUI |
 | `opentui/src/tui.tsx` | Renderer, terminal lifecycle, and detached worker launch wiring |
 | `opentui/src/noteQueue.ts` / `noteWorker.ts` | Durable queue client, brief queue transactions, singleton detached executor |
-| `opentui/src/App.tsx` | Declarative responsive shell: sidebar, inbox, full-height detail/image pane |
-| `opentui/src/model.ts` | Shared schema validation, safe text, pure local views |
+| `opentui/src/App.tsx` | Responsive app shell, state transitions, and keyboard actions |
+| `opentui/src/model.ts` | Schema validation, safe text, pure local views |
 | `opentui/src/config.ts` | Validated Bun TOML parsing and configured bounds |
-| `opentui/src/storage.ts` | OS flock shared with Rust, private durable atomic commits |
+| `opentui/src/storage.ts` | OS flock, private durable atomic commits |
 | `opentui/src/process.ts` | Bounded subprocess execution, cancellation/reaping, singleton player |
 | `opentui/src/services.ts` | Validated extraction/merge, exports, explicit image fetch/cache |
+| `src/main.rs` | One-time legacy TSV migration CLI only |
 
 - Persisted user intent and extracted metadata are distinct concerns. Refresh must preserve watched, saved, dismissed, playlist order, and discovery timestamps.
 - Only a registered creator contributes to Inbox. Unsubscribe keeps saved/cached material but removes their unwatched material from Inbox.
@@ -68,7 +62,7 @@ For each slice:
 
 Dependencies: current slice.
 
-1. Review the OpenTUI app in the user's terminal: Frappé contrast, font, row density, sidebar/list/detail proportions, large thumbnail behavior, image protocol, description scroll, empty/loading/error states, narrow sizes, and the Rust fallback comparison.
+1. Review the OpenTUI app in the user's terminal: Frappé contrast, font, row density, sidebar/list/detail proportions, large thumbnail behavior, image protocol, description scroll, empty/loading/error states, and narrow sizes.
 2. Review keybindings and add configuration only if needed. Keep a documented conflict policy; use a typed action enum if growing the current handler requires it.
 3. Test a **user-selected** real creator with their installed yt-dlp. Verify canonical ID, correct creator/uploads, missing metadata, private/deleted/unavailable cases, and bounded refresh. Do not silently change tools/cookies/proxies after failure.
 4. Play a **user-selected** public video in actual mpv. Check first-frame latency, terminal focus, audio-only control, failure visibility, and quit behavior. Explain that quitting currently closes this app's player.

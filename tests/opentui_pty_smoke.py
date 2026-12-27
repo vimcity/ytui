@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 import tempfile
 
-import pty_smoke
-from pty_smoke import Session, write_executable
+import pty_session as pty_smoke
+from pty_session import Session, write_executable
 from terminal_frame import frame
 
 ROOT = Path(__file__).resolve().parents[1]
