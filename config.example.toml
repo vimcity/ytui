@@ -1,0 +1,37 @@
+theme = "catppuccin-frappe"
+videos_per_creator = 15 # 1–50, fetched only on an explicit refresh
+timeout_seconds = 90 # 5–300 per command
+refresh_concurrency = 3 # OpenTUI: 1–4 simultaneous creator checks; Rust fallback is serial
+
+yt_dlp = "yt-dlp"
+mpv = "mpv"
+curl = "curl" # bounded thumbnail downloader
+format = "bestvideo[height<=?1080]+bestaudio/best"
+metadata = "rich" # OpenTUI: single-creator r loads one video's details; fast skips that follow-up
+# Bulk Shift-R is always lightweight; m/M requests selected-video details (cached/forced).
+thumbnail_mode = "off" # off, url, or dearrow
+image_protocol = "auto" # auto, halfblocks, kitty, sixel, or iterm2
+# transcript_script = "/absolute/path/to/summarize-transcript"
+comments_limit = 100 # C exports at most this many comments on explicit request
+
+# Presets: catppuccin-frappe, catppuccin-mocha, catppuccin-latte,
+# tokyo-night, gruvbox. Optional overrides are six-digit RGB hex.
+# Notes default to ~/Documents/org/yt-notes; optional absolute override:
+# notes_directory = "/absolute/path/to/yt-notes"
+
+[colors]
+# background = "#303446"
+# panel = "#414559"
+# text = "#c6d0f5"
+# muted = "#a5adce"
+# accent = "#8caaee" # Frappé blue (default)
+# green = "#a6d189"
+# warning = "#e5c890"
+# border = "#626880"
+
+# Optional OpenAI-compatible model server. Never contacted at startup.
+# Existing configured local model only; no automatic model installation/fallback.
+# [ai]
+# endpoint = "http://127.0.0.1:1234/v1"
+# model = "your-installed-model"
+# allow_remote = false # remote transcript transfer requires explicit true

@@ -1,0 +1,19 @@
+/target
+/opentui/node_modules/
+/.task/
+**/__pycache__/
+*.log
+.DS_Store
+
+# Local credentials, exports and runtime state are never publication inputs.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/config.toml
+/cookies.txt
+/Takeout/
+/library.json
+/search-history.json
+/note-queue.json

@@ -1,0 +1,162 @@
+version: "3"
+
+vars:
+  BINARY: ytui
+  RELEASE_BIN: ./target/release/{{.BINARY}}
+
+tasks:
+  default:
+    desc: Build and launch the OpenTUI app
+    cmds:
+      - task: run
+
+  migrate:
+    desc: Import legacy subscriptions.tsv and watch-later.tsv into the new library
+    deps: [build]
+    cmds:
+      - "{{.RELEASE_BIN}} --import-legacy"
+
+  run:
+    desc: Build the OpenTUI standalone binary and launch your local ytui library
+    deps: [opentui:build]
+    cmds:
+      - ./target/release/ytui-opentui
+
+  run:rust:
+    desc: Launch the tested Rust/Ratatui implementation
+    deps: [build]
+    cmds:
+      - "{{.RELEASE_BIN}}"
+
+  opentui:
+    desc: Launch the OpenTUI/TypeScript implementation
+    cmds:
+      - cd opentui && bun run src/index.tsx
+
+  opentui:install:
+    desc: Install the cached OpenTUI/Bun dependencies
+    cmds:
+      - cd opentui && bun install --offline --frozen-lockfile
+
+  opentui:typecheck:
+    desc: Typecheck the OpenTUI implementation
+    deps: [opentui:install]
+    cmds:
+      - cd opentui && ./node_modules/.bin/tsc --noEmit
+
+  opentui:build:
+    desc: Compile the OpenTUI app into a standalone binary
+    deps: [opentui:typecheck]
+    cmds:
+      - mkdir -p target/release
+      - cd opentui && bun build src/index.tsx --compile --outfile ../target/release/ytui-opentui
+
+  demo:
+    desc: Launch the offline fictional demo
+    deps: [build]
+    cmds:
+      - "{{.RELEASE_BIN}} --demo"
+
+  snapshot:
+    desc: Render a plain-text demo snapshot
+    deps: [build]
+    cmds:
+      - "{{.RELEASE_BIN}} --demo --snapshot 110x32"
+
+  build:
+    desc: Build the optimized release binary
+    cmds:
+      - cargo build --release --locked --offline
+
+  build-debug:
+    desc: Build the debug binary
+    cmds:
+      - cargo build --locked --offline
+
+  dev:
+    desc: Run the debug build
+    cmds:
+      - cargo run --locked --offline
+
+  opentui:test:
+    desc: Test OpenTUI models, services, storage, and rendered keyboard interactions
+    deps: [opentui:install]
+    cmds:
+      - cd opentui && bun test tests
+
+  opentui:smoke:
+    desc: Test the compiled OpenTUI binary in an isolated offline PTY
+    deps: [opentui:build]
+    cmds:
+      - python3 tests/opentui_pty_smoke.py
+      - python3 tests/opentui_library_smoke.py
+      - python3 tests/opentui_notes_smoke.py
+
+  test:
+    desc: Run both OpenTUI and Rust regression suites
+    cmds:
+      - task: opentui:test
+      - cargo test --locked --offline
+
+  smoke:
+    desc: Run the offline PTY end-to-end test
+    deps: [build-debug]
+    cmds:
+      - python3 tests/pty_smoke.py
+
+  check:
+    desc: Check compilation without producing a binary
+    cmds:
+      - cargo check --locked --offline
+
+  lint:
+    desc: Run strict Clippy
+    cmds:
+      - cargo clippy --locked --offline --all-targets -- -D warnings
+
+  fmt:
+    desc: Check Rust formatting
+    cmds:
+      - cargo fmt --all -- --check
+
+  verify:
+    desc: Run formatting, tests, lint, release build, and PTY smoke test
+    cmds:
+      - task: fmt
+      - task: test
+      - task: lint
+      - task: build
+      - task: smoke
+      - task: opentui:smoke
+
+  install:
+    desc: Install OpenTUI as ytui and preserve the old script as ytui-legacy
+    deps: [opentui:build]
+    cmds:
+      - |
+        set -e
+        mkdir -p "$HOME/.local/bin"
+        if [ -L "$HOME/.local/bin/ytui" ]; then
+          legacy_target=$(readlink "$HOME/.local/bin/ytui")
+          ln -sfn "$legacy_target" "$HOME/.local/bin/ytui-legacy"
+          rm "$HOME/.local/bin/ytui"
+        elif [ -e "$HOME/.local/bin/ytui" ] && [ ! -e "$HOME/.local/bin/ytui-legacy" ]; then
+          mv "$HOME/.local/bin/ytui" "$HOME/.local/bin/ytui-legacy"
+        fi
+        install -m 755 target/release/ytui-opentui "$HOME/.local/bin/ytui"
+
+  clean:
+    desc: Remove Rust build artifacts
+    cmds:
+      - cargo clean
+
+  doctor:
+    desc: Check ytui runtime dependencies and active config
+    cmds:
+      - |
+        printf 'cargo:  '; cargo --version
+        printf 'yt-dlp: '; command -v yt-dlp || true
+        printf 'mpv:    '; command -v mpv || true
+        printf 'curl:   '; command -v curl || true
+        printf 'task:   '; task --version
+        printf 'config: '; test -f "$HOME/.config/ytui/config.toml" && echo "$HOME/.config/ytui/config.toml" || echo 'missing (defaults will be used)'
