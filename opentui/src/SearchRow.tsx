@@ -1,16 +1,20 @@
 import { TextAttributes } from "@opentui/core";
 import { useState } from "react";
 import type { RuntimeConfig } from "./config.js";
+import { CachedThumbnail } from "./CachedThumbnail.js";
 import { clean, type Video } from "./model.js";
 import { cachedThumbnail } from "./services.js";
 import { VideoMeta } from "./VideoMeta.js";
 import { colors, infoColors } from "./theme.js";
 import { Line } from "./ui.js";
 
+export const SEARCH_ROW_HEIGHT = 4;
+
 export function SearchRow({
   video,
   active,
   config,
+  showThumbnail = true,
   directory,
   version,
   error,
@@ -20,6 +24,7 @@ export function SearchRow({
   video: Video;
   active: boolean;
   config: RuntimeConfig;
+  showThumbnail?: boolean;
   directory: string;
   version: number;
   marked?: boolean;
@@ -28,42 +33,52 @@ export function SearchRow({
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   const path = cachedThumbnail(video, config, directory);
+  const imageKey = `${path}-${version}`;
+  const imageFailed = failed === imageKey;
   return (
     <box
       id={`search-video-${video.id}`}
       onMouseDown={(event) => {
         if (event.button === 0) onSelect?.();
       }}
-      height={6}
+      height={SEARCH_ROW_HEIGHT}
       flexShrink={0}
       flexDirection="row"
       backgroundColor={active ? colors.panel : colors.background}
     >
-      {path && failed !== `${path}-${version}` ? (
-        <image
+      {showThumbnail && path && !imageFailed ? (
+        <CachedThumbnail
           id={`result-image-${video.id}`}
-          key={`${path}-${version}`}
-          source={path}
-          width={20}
-          height={5}
-          flexShrink={0}
+          path={path}
+          version={version}
+          width={16}
+          height={SEARCH_ROW_HEIGHT}
           protocol={config.imageProtocol}
-          fit="fit"
-          onError={() => setFailed(`${path}-${version}`)}
+          onError={() => setFailed(imageKey)}
         />
       ) : (
-        <box width={20} height={5} flexShrink={0} alignItems="center" justifyContent="center">
-          <text fg={colors.muted}>
-            {error || failed ? "Image unavailable\ni retries selected" : "No cached image"}
-          </text>
+        <box
+          width={16}
+          height={SEARCH_ROW_HEIGHT}
+          flexShrink={0}
+          alignItems="center"
+          justifyContent="center"
+        >
+          {showThumbnail && (
+            <text fg={colors.muted}>
+              {error || imageFailed ? "Image unavailable\ni retries" : "No cached image"}
+            </text>
+          )}
         </box>
       )}
       <box flexGrow={1} minWidth={1} flexDirection="column" paddingLeft={1} overflow="hidden">
-        <box height={2} marginBottom={1}>
+        <box height={2} flexShrink={0} overflow="hidden">
           <text
             attributes={active ? TextAttributes.BOLD : 0}
             fg={active ? colors.text : infoColors.title}
             wrapMode="word"
+            maxHeight={2}
+            truncate
           >
             <span fg={marked ? colors.green : active ? colors.accent : colors.subtle}>
               {marked ? "✓" : active ? "▎" : " "}

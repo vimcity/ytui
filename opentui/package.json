@@ -5,9 +5,9 @@
   "scripts": {
     "start": "bun run src/index.tsx",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint src tests",
-    "format": "biome format --write src tests",
-    "format:check": "biome format src tests",
+    "lint": "biome lint src tests scripts",
+    "format": "biome format --write src tests scripts",
+    "format:check": "biome format src tests scripts",
     "test": "bun test tests"
   },
   "devDependencies": {

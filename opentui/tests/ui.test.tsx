@@ -1,15 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
+import { ImageRenderable, type Renderable, RGBA } from "@opentui/core";
 import { act } from "react";
 import { join } from "node:path";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { App } from "../src/App.js";
+import { SEARCH_ROW_HEIGHT, SearchRow } from "../src/SearchRow.js";
 import { LibraryStore } from "../src/storage.js";
 import { loadRuntimeConfig, type RuntimeConfig } from "../src/config.js";
 import { cleanup, executable, fixture, temporary } from "./fixtures.js";
 import { mergeRefresh } from "../src/services.js";
 import { runNoteWorker } from "../src/noteWorker.js";
 import { extractVideo, saveTranscriptNote } from "../src/extract.js";
+import { colors } from "../src/theme.js";
 
 const fixtureWorker = (directory: string, config: RuntimeConfig) => () => {
   void runNoteWorker(directory, (video, kind, signal) =>
@@ -55,9 +58,9 @@ async function setup(width = 140, height = 36) {
       await ui.flush();
     });
   };
-  const key = async (name: string, shift = false) => {
+  const key = async (name: string, shift = false, ctrl = false) => {
     await act(async () => {
-      ui.mockInput.pressKey(name.length > 1 ? name.toUpperCase() : name, { shift });
+      ui.mockInput.pressKey(name.length > 1 ? name.toUpperCase() : name, { shift, ctrl });
       await Bun.sleep(name === "escape" ? 160 : 15);
     });
     await ui.flush();
@@ -92,6 +95,30 @@ test("sidebar j stays on Watch Later after repaint/mutation (bounce regression)"
     await test.key("1");
     await test.key("s");
     expect(test.store.current.videos[0]!.later).toBe(true);
+  } finally {
+    test.close();
+  }
+});
+
+test("removing a saved video and unfollowing a creator require Enter confirmation", async () => {
+  const test = await setup();
+  try {
+    await test.key("s");
+    await test.key("2");
+    await test.key("d");
+    expect(test.ui.captureCharFrame()).toContain("Remove “Video 00” from Watch Later?");
+    await test.key("escape");
+    expect(test.store.current.videos[0]!.later).toBe(true);
+    await test.key("backspace");
+    await test.key("return");
+    expect(test.store.current.videos[0]!.later).toBe(false);
+
+    await test.key("1");
+    await test.key("f");
+    expect(test.ui.captureCharFrame()).toContain("Unfollow Alpha?");
+    await test.key("return");
+    expect(test.store.current.channels.some((channel) => channel.name === "Alpha")).toBe(false);
+    expect(test.store.current.videos).toHaveLength(30);
   } finally {
     test.close();
   }
@@ -306,7 +333,7 @@ test("YouTube search submits explicitly, keeps results temporary, saves without 
       `const args=process.argv.slice(2);require('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify(args)+'\\n');const page=args.at(-1).startsWith('ytsearch40:')?2:1;console.log(JSON.stringify({entries:Array.from({length:20},(_,i)=>({id:'srch'+String(page*100+i).padStart(7,'0'),channel_id:'UC0000000000000000000003',channel:'Remote creator',title:'Focus music '+page+' '+i}))}))`,
     );
     const before = readFileSync(test.store.path, "utf8");
-    await test.key("f");
+    await test.key("f", false, true);
     await act(async () => {
       await test.ui.mockInput.typeText("quiet focus");
     });
@@ -323,6 +350,12 @@ test("YouTube search submits explicitly, keeps results temporary, saves without 
     await test.key("n");
     await until(() => test.ui.captureCharFrame().includes("Focus music 2 0"), test.flush);
     expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
+    await test.key("f");
+    expect(test.store.current.channels.at(-1)?.name).toBe("Remote creator");
+    expect(test.store.current.videos.some((video) => video.id === "srch0000200")).toBe(false);
+    await test.key("f");
+    expect(test.ui.captureCharFrame()).toContain("Unfollow Remote creator?");
+    await test.key("escape");
     await test.key("2");
     expect(test.ui.captureCharFrame()).toContain("Focus music 1 0");
     expect(test.ui.captureCharFrame()).not.toContain("Focus music 2 0");
@@ -351,7 +384,7 @@ test("URL input opens a temporary preview in a narrow terminal; Esc and failures
     await until(() => test.ui.captureCharFrame().includes("Linked video"), test.flush);
     expect(test.ui.captureCharFrame()).toContain("▎ Linked video");
     expect(readFileSync(test.store.path, "utf8")).toBe(before);
-    await test.key("f");
+    await test.key("f", true);
     await act(async () => {
       await test.ui.mockInput.typeText("cancel this");
     });
@@ -362,7 +395,7 @@ test("URL input opens a temporary preview in a narrow terminal; Esc and failures
       test.dir,
       'console.error("offline fixture failure");process.exit(1)',
     );
-    await test.key("f");
+    await test.key("f", true);
     await act(async () => {
       await test.ui.mockInput.typeText("fail");
     });
@@ -385,7 +418,7 @@ test("remote search busy guard and Escape cancel without changing the library or
       `require('node:fs').appendFileSync(${JSON.stringify(log)},'start\\n');setInterval(()=>{},1000)`,
     );
     const before = readFileSync(test.store.path, "utf8");
-    await test.key("f");
+    await test.key("f", true);
     await act(async () => {
       await test.ui.mockInput.typeText("music");
     });
@@ -398,7 +431,7 @@ test("remote search busy guard and Escape cancel without changing the library or
         return false;
       }
     }, test.flush);
-    await test.key("f");
+    await test.key("f", true);
     await act(async () => {
       await test.ui.mockInput.typeText("another");
     });
@@ -427,8 +460,40 @@ const hasThumbnailPixels = (ui: Awaited<ReturnType<typeof testRender>>) =>
 const thumbnailPng =
   "iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFElEQVR4nGP436FEEmIY1TAoNAAAc2PvEfXBziwAAAAASUVORK5CYII=";
 
+const thumbnailNodes = (ui: Awaited<ReturnType<typeof testRender>>) => {
+  const images: ImageRenderable[] = [];
+  const visit = (node: Renderable) => {
+    if (node instanceof ImageRenderable) images.push(node);
+    for (const child of node.getChildren()) visit(child);
+  };
+  visit(ui.renderer.root);
+  return images;
+};
+
+async function helpHidesThumbnails(
+  ui: Awaited<ReturnType<typeof testRender>>,
+  key: (name: string) => Promise<void>,
+  flush: () => Promise<void>,
+) {
+  const ids = thumbnailNodes(ui)
+    .map((image) => image.id)
+    .sort();
+  expect(ids.length).toBeGreaterThan(0);
+  await key("?");
+  expect(ui.captureCharFrame()).toContain("Keyboard shortcuts");
+  expect(thumbnailNodes(ui)).toEqual([]);
+  await key("escape");
+  await until(() => thumbnailNodes(ui).length === ids.length, flush);
+  expect(ui.renderer.root.findDescendantById("help-modal")).toBeUndefined();
+  expect(
+    thumbnailNodes(ui)
+      .map((image) => image.id)
+      .sort(),
+  ).toEqual(ids);
+}
+
 for (const width of [140, 80])
-  test(`search thumbnails render automatically at ${width} columns and follow selection without saving`, async () => {
+  test(`search thumbnails at ${width} columns hide during help and restore without fetching or saving`, async () => {
     const test = await setup(width, 28);
     try {
       const log = join(test.dir, "thumbnail-calls");
@@ -443,7 +508,7 @@ for (const width of [140, 80])
         `const next=process.argv.at(-1).startsWith('ytsearch40:');console.log(JSON.stringify({entries:Array.from({length:20},(_,i)=>({id:next?'page'+String(i).padStart(7,'0'):i===0?'abcdefghijk':i===1?'lmnopqrstuv':'rest'+String(i).padStart(7,'0'),channel_id:'UC0000000000000000000003',channel:'Music'})).map((v)=>({...v,title:'Music '+v.id}))}))`,
       );
       const before = readFileSync(test.store.path, "utf8");
-      await test.key("f");
+      await test.key("f", true);
       await act(async () => {
         await test.ui.mockInput.typeText("focus music");
       });
@@ -455,14 +520,28 @@ for (const width of [140, 80])
       expect(test.ui.captureCharFrame()).toContain("Music abcdefghijk");
       expect(test.ui.captureCharFrame()).not.toContain("Loading thumbnail");
       await until(
-        () => Boolean(test.ui.renderer.root.findDescendantById("result-image-rest0000002")),
+        () => Boolean(test.ui.renderer.root.findDescendantById("result-image-rest0000004")),
         test.flush,
       );
       expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
         "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",
         "https://i.ytimg.com/vi/lmnopqrstuv/hqdefault.jpg",
         "https://i.ytimg.com/vi/rest0000002/hqdefault.jpg",
+        "https://i.ytimg.com/vi/rest0000003/hqdefault.jpg",
+        "https://i.ytimg.com/vi/rest0000004/hqdefault.jpg",
       ]);
+      expect(image?.width).toBe(16);
+      expect(image?.height).toBe(SEARCH_ROW_HEIGHT);
+      expect(test.ui.renderer.root.findDescendantById("search-video-rest0000004")?.height).toBe(
+        SEARCH_ROW_HEIGHT,
+      );
+      expect(test.ui.renderer.root.findDescendantById("search-video-rest0000005")).toBeUndefined();
+      const thumbnailCalls = readFileSync(log, "utf8");
+      const thumbnailConfig = { ...test.config };
+      await helpHidesThumbnails(test.ui, test.key, test.flush);
+      expect(test.config).toEqual(thumbnailConfig);
+      expect(readFileSync(log, "utf8")).toBe(thumbnailCalls);
+      expect(readFileSync(test.store.path, "utf8")).toBe(before);
       await test.key("j");
       await until(() => {
         try {
@@ -475,7 +554,7 @@ for (const width of [140, 80])
       expect(test.ui.captureCharFrame()).toContain("▎ Music lmnopqrstuv");
       await test.key("k");
       await test.flush();
-      expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(3);
+      expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(5);
       await test.key("n");
       await until(
         () =>
@@ -483,10 +562,23 @@ for (const width of [140, 80])
         test.flush,
       );
       await until(
-        () => Boolean(test.ui.renderer.root.findDescendantById("result-image-page0000002")),
+        () => Boolean(test.ui.renderer.root.findDescendantById("result-image-page0000004")),
         test.flush,
       );
-      expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(6);
+      expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(10);
+      const failedImage = test.ui.renderer.root.findDescendantById(
+        "result-image-page0000000",
+      ) as ImageRenderable;
+      await act(async () => failedImage.onError?.(new Error("fixture decode failure")));
+      await test.flush();
+      expect(test.ui.captureCharFrame()).toContain("unavailable");
+      expect(test.ui.captureCharFrame()).toContain("i retries");
+      const callsBeforeHelp = readFileSync(log, "utf8");
+      await helpHidesThumbnails(test.ui, test.key, test.flush);
+      expect(test.ui.renderer.root.findDescendantById("result-image-page0000000")).toBeUndefined();
+      expect(test.ui.captureCharFrame()).toContain("unavailable");
+      expect(test.ui.captureCharFrame()).toContain("i retries");
+      expect(readFileSync(log, "utf8")).toBe(callsBeforeHelp);
       expect(readFileSync(test.store.path, "utf8")).toBe(before);
     } finally {
       test.close();
@@ -549,7 +641,7 @@ test("leaving search aborts and reaps thumbnail work; navigation replaces rather
         return [];
       }
     };
-    await test.key("f");
+    await test.key("f", true);
     await act(async () => {
       await test.ui.mockInput.typeText("music");
     });
@@ -585,7 +677,7 @@ test("search respects thumbnail_mode off", async () => {
       test.dir,
       `console.log(JSON.stringify({entries:[{id:'abcdefghijk',channel_id:'UC0000000000000000000003',title:'Music'}]}))`,
     );
-    await test.key("f");
+    await test.key("f", true);
     await act(async () => {
       await test.ui.mockInput.typeText("music");
     });
@@ -660,7 +752,7 @@ test("search history is stored locally and recalled with up/down", async () => {
   const t = await setup();
   try {
     t.config.ytDlp = executable(t.dir, "console.log(JSON.stringify({entries:[]}))");
-    await t.key("f");
+    await t.key("f", true);
     await act(async () => {
       await t.ui.mockInput.typeText("focus music");
     });
@@ -672,7 +764,7 @@ test("search history is stored locally and recalled with up/down", async () => {
         t.ui.captureCharFrame().includes("results"),
       t.flush,
     );
-    await t.key("f");
+    await t.key("f", true);
     await t.key("up");
     expect(t.ui.captureCharFrame()).toContain("focus music");
     await t.key("escape");
@@ -681,14 +773,14 @@ test("search history is stored locally and recalled with up/down", async () => {
     };
     expect(history.queries).toEqual(["focus music"]);
     // A second query is recalled by substring filtering.
-    await t.key("f");
+    await t.key("f", true);
     await act(async () => {
       await t.ui.mockInput.typeText("focus music");
     });
     await t.flush();
     await t.key("return");
     await until(() => t.ui.captureCharFrame().includes("results"), t.flush);
-    await t.key("f");
+    await t.key("f", true);
     await t.key("up");
     expect(t.ui.captureCharFrame()).toContain("focus music");
   } finally {
@@ -746,7 +838,7 @@ test("playlist commands edit membership/order without saving unrelated search se
       t.dir,
       `console.log(JSON.stringify({entries:[{id:'abcdefghijk',channel_id:'UC0000000000000000000003',title:'Temporary result'}]}))`,
     );
-    await t.key("f");
+    await t.key("f", true);
     await act(async () => {
       await t.ui.mockInput.typeText("topic");
     });
@@ -1370,7 +1462,6 @@ test("y copies the highlighted canonical video URL without fetching metadata or 
 });
 
 test("search result hover does not select; left click does", async () => {
-  const { SearchRow } = await import("../src/SearchRow.js");
   const dir = temporary();
   const config = loadRuntimeConfig(join(dir, "none"));
   const videos = fixture().videos.slice(0, 2);
@@ -1644,11 +1735,15 @@ for (const [width, height] of [
         join(dir, "thumbnails", `${video.id}-url.img`),
         Buffer.from(thumbnailPng, "base64"),
       );
+    const log = join(dir, "unexpected-thumbnail-call");
     const config = {
       ...loadRuntimeConfig(join(dir, "none")),
       thumbnailMode: "url" as const,
       imageProtocol: "blocks" as const,
-      curl: "/never-run",
+      curl: executable(
+        dir,
+        `await Bun.write(${JSON.stringify(log)}, 'unexpected');process.exit(1)`,
+      ),
       ytDlp: "/never-run",
       mpv: "/never-run",
     };
@@ -1666,6 +1761,7 @@ for (const [width, height] of [
     const key = async (name: string) => {
       await act(async () => {
         ui.mockInput.pressKey(name.length > 1 ? name.toUpperCase() : name);
+        if (name === "escape") await Bun.sleep(160);
       });
       await flush();
     };
@@ -1681,6 +1777,9 @@ for (const [width, height] of [
       expect(preview.height).toBeLessThanOrEqual(Math.floor(height / 3));
       expect(ui.captureCharFrame()).toContain("▎ Video 00");
       expect(ui.captureCharFrame()).not.toContain("/never-run");
+      const thumbnailConfig = { ...config };
+      await helpHidesThumbnails(ui, key, flush);
+      expect(config).toEqual(thumbnailConfig);
       await key("j");
       expect(ui.captureCharFrame()).toContain("▎ Video 01");
       expect(ui.renderer.root.findDescendantById("compact-thumbnail")).toBeDefined();
@@ -1694,9 +1793,213 @@ for (const [width, height] of [
       expect(ui.renderer.root.findDescendantById("active-pane-details")).toBeDefined();
       expect(ui.renderer.root.findDescendantById("compact-preview")).toBeUndefined();
       expect(ui.renderer.root.findDescendantById("selected-thumbnail")).toBeDefined();
+      await helpHidesThumbnails(ui, key, flush);
+      expect(config).toEqual(thumbnailConfig);
+      expect(() => readFileSync(log)).toThrow();
       expect(readFileSync(store.path, "utf8")).toBe(before);
     } finally {
       act(() => ui.renderer.destroy());
       store.close();
+    }
+  });
+
+for (const width of [140, 80])
+  test(`help preserves cached thumbnail decode errors and local state at ${width} columns`, async () => {
+    const t = await setup(width, 36);
+    try {
+      mkdirSync(join(t.dir, "thumbnails"));
+      writeFileSync(
+        join(t.dir, "thumbnails", "demo0000000-url.img"),
+        Buffer.from(thumbnailPng, "base64"),
+      );
+      const log = join(t.dir, "unexpected-image-call");
+      t.config.thumbnailMode = "url";
+      t.config.imageProtocol = "blocks";
+      t.config.curl = executable(t.dir, `await Bun.write(${JSON.stringify(log)}, 'unexpected')`);
+      t.config.ytDlp = t.config.curl;
+      const before = readFileSync(t.store.path, "utf8");
+      const config = { ...t.config };
+      await t.key(width === 140 ? "return" : "h");
+      await until(() => hasThumbnailPixels(t.ui), t.flush);
+      await helpHidesThumbnails(t.ui, t.key, t.flush);
+      const image = thumbnailNodes(t.ui)[0]!;
+      await act(async () => image.onError?.(new Error("fixture decode failure")));
+      await t.flush();
+      const errorText = width === 140 ? "fixture decode failure" : "Image unavailable · i";
+      expect(t.ui.captureCharFrame()).toContain(errorText);
+      expect(thumbnailNodes(t.ui)).toEqual([]);
+      await t.key("?");
+      expect(thumbnailNodes(t.ui)).toEqual([]);
+      await t.key("escape");
+      expect(t.ui.captureCharFrame()).toContain(errorText);
+      expect(thumbnailNodes(t.ui)).toEqual([]);
+      expect(t.config).toEqual(config);
+      expect(() => readFileSync(log)).toThrow();
+      expect(readFileSync(t.store.path, "utf8")).toBe(before);
+    } finally {
+      t.close();
+    }
+  });
+
+for (const width of [140, 80])
+  test(`completed search status uses warm yellow and queue errors stay red at ${width} columns`, async () => {
+    const t = await setup(width, 28);
+    try {
+      t.config.ytDlp = executable(
+        t.dir,
+        `console.log(JSON.stringify({entries:Array.from({length:4},(_,i)=>({id:'warm'+String(i).padStart(7,'0'),channel_id:'UC0000000000000000000003',title:'Result '+i}))}))`,
+      );
+      const before = readFileSync(t.store.path, "utf8");
+      await t.key("f", false, true);
+      await act(async () => t.ui.mockInput.typeText("status fixture"));
+      await t.flush();
+      await t.key("return");
+      await until(() => t.ui.captureCharFrame().includes("4 results · YouTube order"), t.flush);
+      const statusSpans = () => {
+        const status = t.ui.renderer.root.findDescendantById("app-status")!;
+        return t.ui.captureSpans().lines[status.y]!.spans;
+      };
+      const notice = statusSpans().find((span) => span.text.includes("4 results"))!;
+      expect(notice).toBeDefined();
+      expect(notice.fg.equals(RGBA.fromHex(colors.yellow))).toBe(true);
+      expect(notice.fg.toInts().slice(0, 3)).toEqual([229, 200, 144]);
+      const queuePath = join(t.dir, "note-queue.json");
+      writeFileSync(queuePath, "invalid fixture queue");
+      await until(
+        () => t.ui.captureCharFrame().includes("Invalid or unsupported note queue"),
+        t.flush,
+      );
+      const queueError = statusSpans().find((span) =>
+        span.text.includes("Invalid or unsupported"),
+      )!;
+      expect(queueError.fg.equals(RGBA.fromHex(colors.red))).toBe(true);
+      expect(readFileSync(queuePath, "utf8")).toBe("invalid fixture queue");
+      expect(readFileSync(t.store.path, "utf8")).toBe(before);
+    } finally {
+      t.close();
+    }
+  });
+
+for (const width of [50, 80, 140])
+  test(`dense search rows at ${width} columns reserve two native Unicode title lines and both metadata lines`, async () => {
+    const directory = temporary();
+    const config = loadRuntimeConfig(join(directory, "none"));
+    const videos = fixture()
+      .videos.slice(0, 2)
+      .map((video, index) => ({
+        ...video,
+        title: `${index ? "Longword " : "長い題名 👩‍💻 "}${"界面動画🎬".repeat(80)}`,
+        channel: `Creator ${index}`,
+      }));
+    const ui = await testRender(
+      <box flexDirection="column">
+        {videos.map((video, index) => (
+          <SearchRow
+            key={video.id}
+            video={video}
+            active={index === 0}
+            config={config}
+            directory={directory}
+            version={0}
+            showThumbnail={false}
+          />
+        ))}
+      </box>,
+      { width, height: 10 },
+    );
+    try {
+      await act(async () => ui.flush());
+      const rows = videos.map(
+        (video) => ui.renderer.root.findDescendantById(`search-video-${video.id}`)!,
+      );
+      expect(rows[0]!.height).toBe(SEARCH_ROW_HEIGHT);
+      expect(rows[1]!.y).toBe(rows[0]!.y + SEARCH_ROW_HEIGHT);
+      const lines = ui.captureCharFrame().split("\n");
+      expect(lines[0]).toContain("長い題名");
+      expect(lines[1]).toContain("界");
+      expect(lines[2]).toContain("Creator 0");
+      expect(lines[3]).toContain("1:40");
+      expect(lines[4]).toContain("Longword");
+      expect(lines[6]).toContain("Creator 1");
+      expect(lines[7]).toContain("1:40");
+      expect(ui.captureCharFrame()).not.toContain("�");
+      expect(thumbnailNodes(ui)).toEqual([]);
+    } finally {
+      act(() => ui.renderer.destroy());
+    }
+  });
+
+for (const [width, height, capacity] of [
+  [140, 28, 5],
+  [50, 16, 2],
+] as const)
+  test(`dense ${width}x${height} search pagination keeps the last Unicode result selectable and fully visible`, async () => {
+    const t = await setup(width, height);
+    try {
+      const entries = Array.from({ length: 12 }, (_, index) => ({
+        id: `dens${String(index).padStart(7, "0")}`,
+        channel_id: "UC0000000000000000000003",
+        channel: "Fixture creator",
+        title: `Dense ${String(index).padStart(2, "0")} ${"長い動画 👩‍💻 ".repeat(50)}`,
+        duration: 100,
+      }));
+      mkdirSync(join(t.dir, "thumbnails"));
+      for (const video of entries)
+        writeFileSync(
+          join(t.dir, "thumbnails", `${video.id}-url.img`),
+          Buffer.from(thumbnailPng, "base64"),
+        );
+      const log = join(t.dir, "unexpected-dense-thumbnail-fetch");
+      t.config.thumbnailMode = "url";
+      t.config.imageProtocol = "blocks";
+      t.config.curl = executable(t.dir, `await Bun.write(${JSON.stringify(log)}, 'unexpected')`);
+      t.config.ytDlp = executable(
+        t.dir,
+        `console.log(JSON.stringify({entries:${JSON.stringify(entries)}}))`,
+      );
+      const before = readFileSync(t.store.path, "utf8");
+      await t.key("f", true);
+      await act(async () => t.ui.mockInput.typeText("dense fixture"));
+      await t.flush();
+      await t.key("return");
+      await until(
+        () =>
+          Boolean(
+            t.ui.renderer.root.findDescendantById(`result-image-${entries[capacity - 1]!.id}`),
+          ),
+        t.flush,
+      );
+      const visibleRows = () =>
+        entries
+          .map((video) => t.ui.renderer.root.findDescendantById(`search-video-${video.id}`))
+          .filter((row) => row !== undefined);
+      expect(visibleRows()).toHaveLength(capacity);
+      const last = visibleRows().at(-1)!;
+      const pane = last.parent!;
+      expect(last.height).toBe(SEARCH_ROW_HEIGHT);
+      expect(last.y + last.height).toBeLessThanOrEqual(pane.y + pane.height - 1);
+      await act(async () => t.ui.mockMouse.click(last.x + 20, last.y + 1));
+      await t.flush();
+      expect(t.ui.captureCharFrame()).toContain(`▎ Dense ${String(capacity - 1).padStart(2, "0")}`);
+      await t.key("j");
+      expect(t.ui.captureCharFrame()).toContain(`▎ Dense ${String(capacity).padStart(2, "0")}`);
+      expect(visibleRows()[0]?.id).toBe(`search-video-${entries[capacity]!.id}`);
+      await t.key("end");
+      await until(
+        () => Boolean(t.ui.renderer.root.findDescendantById(`result-image-${entries[11]!.id}`)),
+        t.flush,
+      );
+      expect(t.ui.captureCharFrame()).toContain("▎ Dense 11");
+      expect(visibleRows()).toHaveLength(2);
+      const final = visibleRows().at(-1)!;
+      expect(final.y + final.height).toBeLessThanOrEqual(pane.y + pane.height - 1);
+      expect(t.ui.captureCharFrame().split("\n")[final.y + 2]).toContain("Fixture creator");
+      expect(t.ui.captureCharFrame().split("\n")[final.y + 3]).toContain("1:40");
+      await t.key("home");
+      expect(t.ui.captureCharFrame()).toContain("▎ Dense 00");
+      expect(() => readFileSync(log)).toThrow();
+      expect(readFileSync(t.store.path, "utf8")).toBe(before);
+    } finally {
+      t.close();
     }
   });

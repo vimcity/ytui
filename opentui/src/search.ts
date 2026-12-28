@@ -2,6 +2,7 @@ import type { RuntimeConfig } from "./config.js";
 import { clean, now, validChannelId, validVideoId, type Library, type Video } from "./model.js";
 import { runCommand } from "./process.js";
 import { cleanMultiline, mergeVideoDetails, VIDEO_DETAIL_FIELDS } from "./services.js";
+import { decodePublishedDate } from "./publishedDate.js";
 
 export const SEARCH_PAGE_SIZE = 20;
 export const SEARCH_MAX_PAGES = 5;
@@ -34,7 +35,11 @@ export function parseVideoUrl(input: string): string {
 
 const nonNegativeInteger = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-export function decodeVideo(raw: unknown, allowUnknownCreator = false): Video | null {
+export function decodeVideo(
+  raw: unknown,
+  allowUnknownCreator = false,
+  timestampSource: "approximate" | "upload_timestamp" = "approximate",
+): Video | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const data = raw as Record<string, unknown>;
   if (!validVideoId(data.id) || (!validChannelId(data.channel_id) && !allowUnknownCreator))
@@ -48,7 +53,7 @@ export function decodeVideo(raw: unknown, allowUnknownCreator = false): Video | 
       typeof data.duration === "number" && Number.isFinite(data.duration) && data.duration >= 0
         ? nonNegativeInteger(Math.floor(data.duration))
         : null,
-    published: nonNegativeInteger(data.timestamp) || null,
+    ...decodePublishedDate(data, timestampSource),
     discovered_at: now(),
     description:
       typeof data.description === "string" ? cleanMultiline(data.description, 10_000) : null,
@@ -91,6 +96,8 @@ export async function searchVideos(
       [
         ...args(config),
         "--flat-playlist",
+        "--extractor-args",
+        "youtubetab:approximate_date",
         "--dump-single-json",
         "--playlist-start",
         String(end - SEARCH_PAGE_SIZE + 1),
@@ -133,7 +140,7 @@ export async function openVideoUrl(
     ),
   );
   signal?.throwIfAborted();
-  const video = decodeVideo(raw);
+  const video = decodeVideo(raw, false, "upload_timestamp");
   if (!video || `https://www.youtube.com/watch?v=${video.id}` !== url)
     throw new Error("Video response has missing or mismatched identity");
   return { ...video, details_fetched_at: now() };

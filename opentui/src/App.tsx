@@ -24,7 +24,7 @@ import {
   stopPlayer,
 } from "./services.js";
 import { openVideoUrl, resultVideos, retainVideo, searchVideos } from "./search.js";
-import { playMedia, downloadVideo } from "./media.js";
+import { playMedia, downloadVideo, deleteDownload } from "./media.js";
 import { NoteQueue, type NoteKind } from "./noteQueue.js";
 import { retryNoteQueue } from "./noteQueueOps.js";
 import { extractVideo } from "./extract.js";
@@ -43,7 +43,7 @@ import {
   openExternalLink,
   previewLinkedPlaylist,
 } from "./links.js";
-import { SearchRow } from "./SearchRow.js";
+import { SearchRow, SEARCH_ROW_HEIGHT } from "./SearchRow.js";
 import { appendSearchHistory, loadSearchHistory, matchSearchHistory } from "./history.js";
 import { refreshCreators } from "./refresh.js";
 import type { LibraryStore } from "./storage.js";
@@ -120,6 +120,8 @@ export const App = ({
   const [remoteTitle, setRemoteTitle] = useState("Search results");
   const searchCursor = useRef<{ query: string; page: number; hasMore: boolean } | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  // Native Kitty images can cover modal text; unmount images without changing fetch config.
+  const showThumbnails = !showHelp;
   const [helpDetails, setHelpDetails] = useState(false);
   const [helpQuery, setHelpQuery] = useState("");
   const [helpSearching, setHelpSearching] = useState(false);
@@ -138,6 +140,22 @@ export const App = ({
   const description = useRef<ScrollBoxRenderable | null>(null);
   const helpScroll = useRef<ScrollBoxRenderable | null>(null);
   const [marked, setMarked] = useState<Map<string, Video>>(new Map());
+  const [confirmation, setConfirmation] = useState<
+    | { kind: "remove-saved"; id: string; title: string }
+    | { kind: "remove-playlist"; id: string; title: string; playlist: string }
+    | { kind: "unlike"; id: string; title: string }
+    | { kind: "dismiss"; id: string; title: string }
+    | { kind: "clear-viewed"; id: string; title: string }
+    | { kind: "clear-visits"; id: string; title: string }
+    | { kind: "delete-download"; id: string; title: string }
+    | { kind: "unsubscribe"; id: string; name: string }
+    | null
+  >(null);
+  const confirmationRef = useRef<typeof confirmation>(null);
+  const askConfirmation = (next: typeof confirmation) => {
+    confirmationRef.current = next;
+    setConfirmation(next);
+  };
   const [, redrawNotes] = useState(0);
   const [notes] = useState(() => {
     try {
@@ -259,7 +277,8 @@ export const App = ({
     feed: "videos" | "shorts";
   } | null>(null);
   const showStatus = Boolean(
-    busy ||
+    confirmation ||
+      busy ||
       status !== "Local library · No refresh requested." ||
       notes.error ||
       notes.queue?.error ||
@@ -296,7 +315,9 @@ export const App = ({
   const visualSearch = remote && thumbnailConfig.thumbnailMode !== "off";
   const videoCapacity = Math.max(
     1,
-    Math.floor((listHeight - 2 - (remote && channelPage ? 1 : 0)) / (visualSearch ? 6 : 3)),
+    Math.floor(
+      (listHeight - 2 - (remote && channelPage ? 1 : 0)) / (visualSearch ? SEARCH_ROW_HEIGHT : 3),
+    ),
   );
   const sidebarStart = pageStart(sidebarIndex, sidebarCapacity);
   const videoStart = pageStart(videoIndex, videoCapacity);
@@ -714,7 +735,8 @@ export const App = ({
     }
     if (key === "escape") {
       event.preventDefault();
-      if (draft) setDraft(null);
+      if (confirmationRef.current) askConfirmation(null);
+      else if (draft) setDraft(null);
       else if (showHelp && helpSearching) {
         setHelpSearching(false);
         setHelpQuery("");
@@ -767,6 +789,82 @@ export const App = ({
       if (key === "pageup") helpScroll.current?.scrollBy(-Math.max(1, height - 10));
       if (key === "home") helpScroll.current?.scrollTo(0);
       if (key === "end") helpScroll.current?.scrollTo(helpScroll.current.scrollHeight);
+      return;
+    }
+    const pendingConfirmation = confirmationRef.current;
+    if (pendingConfirmation) {
+      if (key === "enter" || key === "return") {
+        try {
+          if (pendingConfirmation.kind === "unsubscribe") {
+            commit((current) =>
+              manageLibrary(current, `unsubscribe ${pendingConfirmation.id}`, null),
+            );
+            setStatus(
+              `Unfollowed ${clean(pendingConfirmation.name, 300)}. Saved and cached videos kept.`,
+            );
+          } else if (pendingConfirmation.kind === "delete-download") {
+            const target = store.current.videos.find(
+              (video) => video.id === pendingConfirmation.id,
+            );
+            if (!target?.download) throw new Error("Local download not found");
+            runJob("Deleting selected local download…", async () => {
+              await deleteDownload(target, directory);
+              commit((current) => ({
+                ...current,
+                videos: current.videos.map((video) => {
+                  if (video.id !== target.id) return video;
+                  const { download: _download, ...withoutDownload } = video;
+                  return withoutDownload;
+                }),
+              }));
+              return `Local download deleted: ${clean(pendingConfirmation.title, 300)}`;
+            });
+          } else {
+            commit((current) => ({
+              ...current,
+              ...(pendingConfirmation.kind === "remove-playlist"
+                ? {
+                    playlists: {
+                      ...current.playlists,
+                      [pendingConfirmation.playlist]: current.playlists[
+                        pendingConfirmation.playlist
+                      ]!.filter((id) => id !== pendingConfirmation.id),
+                    },
+                  }
+                : {}),
+              videos: current.videos.map((video) =>
+                video.id !== pendingConfirmation.id
+                  ? video
+                  : pendingConfirmation.kind === "remove-saved"
+                    ? { ...video, later: false }
+                    : pendingConfirmation.kind === "unlike"
+                      ? { ...video, liked: false }
+                      : pendingConfirmation.kind === "clear-viewed"
+                        ? { ...video, watched: false, history_events: [] }
+                        : pendingConfirmation.kind === "clear-visits"
+                          ? { ...video, history_events: [] }
+                          : { ...video, dismissed: true },
+              ),
+            }));
+            setStatus(
+              pendingConfirmation.kind === "remove-saved"
+                ? `Removed from Watch Later: ${clean(pendingConfirmation.title, 500)}`
+                : pendingConfirmation.kind === "remove-playlist"
+                  ? `Removed from ${clean(pendingConfirmation.playlist, 100)}`
+                  : pendingConfirmation.kind === "unlike"
+                    ? `Removed from Liked: ${clean(pendingConfirmation.title, 500)}`
+                    : pendingConfirmation.kind === "clear-viewed"
+                      ? `Removed from Viewed/history: ${clean(pendingConfirmation.title, 500)}`
+                      : pendingConfirmation.kind === "clear-visits"
+                        ? `Removed imported visits: ${clean(pendingConfirmation.title, 500)}`
+                        : `Dismissed: ${clean(pendingConfirmation.title, 500)}`,
+            );
+          }
+        } catch (error) {
+          setStatus(message(error));
+        }
+        askConfirmation(null);
+      }
       return;
     }
     if (width < 50 || height < 16) return;
@@ -904,18 +1002,35 @@ export const App = ({
       );
       return;
     }
-    if (key === "u" && selected) {
-      try {
-        commit((current) =>
-          manageLibrary(current, `subscribe ${selected.channel_id}`, selected.id),
-        );
-        setStatus("Creator followed locally. Refresh explicitly.");
-      } catch (error) {
-        setStatus(message(error));
+    if ((key === "u" || key === "f") && selected && !(key === "f" && (shifted || event.ctrl))) {
+      if (!/^UC[\w-]{22}$/.test(selected.channel_id)) {
+        setStatus("Creator unknown; m loads video details first.");
+        return;
+      }
+      const followed = store.current.channels.find((channel) => channel.id === selected.channel_id);
+      if (followed) {
+        askConfirmation({ kind: "unsubscribe", id: followed.id, name: followed.name });
+      } else {
+        try {
+          commit((current) => {
+            const next = manageLibrary(current, `subscribe ${selected.channel_id}`, selected.id);
+            return {
+              ...next,
+              channels: next.channels.map((channel) =>
+                channel.id === selected.channel_id && selected.channel
+                  ? { ...channel, name: selected.channel }
+                  : channel,
+              ),
+            };
+          });
+          setStatus("Creator followed locally. Refresh explicitly.");
+        } catch (error) {
+          setStatus(message(error));
+        }
       }
       return;
     }
-    if (key === "f" || key === "o") {
+    if ((key === "f" && (shifted || event.ctrl)) || key === "o") {
       setInputText("");
       historyIndex.current = -1;
       setInputMode(key === "f" ? "search" : "url");
@@ -1068,9 +1183,39 @@ export const App = ({
       play(true);
       return;
     }
-    if (["s", "w", "d"].includes(key) && selected) {
+    if (["s", "w", "d", "backspace"].includes(key) && selected) {
+      if (key === "d" || key === "backspace") {
+        const currentView = viewCursor.current;
+        if (currentView.kind === "later" && selected.later)
+          askConfirmation({ kind: "remove-saved", id: selected.id, title: selected.title });
+        else if (currentView.kind === "playlist")
+          askConfirmation({
+            kind: "remove-playlist",
+            id: selected.id,
+            title: selected.title,
+            playlist: currentView.name,
+          });
+        else if (currentView.kind === "liked" && selected.liked)
+          askConfirmation({ kind: "unlike", id: selected.id, title: selected.title });
+        else if (currentView.kind === "watched")
+          askConfirmation({ kind: "clear-viewed", id: selected.id, title: selected.title });
+        else if (currentView.kind === "history")
+          askConfirmation({ kind: "clear-visits", id: selected.id, title: selected.title });
+        else if (currentView.kind === "downloads")
+          askConfirmation({ kind: "delete-download", id: selected.id, title: selected.title });
+        else if (currentView.kind === "dismissed") {
+          commit((current) => ({
+            ...current,
+            videos: current.videos.map((video) =>
+              video.id === selected.id ? { ...video, dismissed: false } : video,
+            ),
+          }));
+          setStatus(`Restored: ${clean(selected.title, 500)}`);
+        } else askConfirmation({ kind: "dismiss", id: selected.id, title: selected.title });
+        return;
+      }
       try {
-        const field = key === "s" ? "later" : key === "w" ? "watched" : "dismissed";
+        const field = key === "s" ? "later" : "watched";
         commit((current) => {
           const retained = retainVideo(current, selected);
           return {
@@ -1291,6 +1436,7 @@ export const App = ({
                 video={video}
                 active={active}
                 config={thumbnailConfig}
+                showThumbnail={showThumbnails}
                 directory={directory}
                 version={imageVersion}
                 marked={marked.has(video.id)}
@@ -1343,6 +1489,7 @@ export const App = ({
         width={(wide ? detailWidth : width) - 2}
         height={detailHeight - 2}
         config={thumbnailConfig}
+        showThumbnail={showThumbnails}
         directory={directory}
         imageVersion={imageVersion}
         scrollRef={description}
@@ -1382,7 +1529,7 @@ export const App = ({
         ["Tab", "pane"],
         ["/", "filter"],
         ...(remote && searchCursor.current?.hasMore ? [["n", "more"] as [string, string]] : []),
-        ["f", "search"],
+        ["Ctrl-F", "search"],
         ...(focus === "videos" && selected ? [["s", "save"] as [string, string]] : []),
       ];
 
@@ -1415,9 +1562,24 @@ export const App = ({
         )}${queue.paused && queue.jobs.some((entry) => entry.state === "pending" || entry.state === "running") ? " · J resume" : ""}`
     : "";
   const queueError = notes.error || queue?.error;
-  const statusText =
-    queueError ||
-    (status === "Local library · No refresh requested." ? "Offline · refresh is manual" : status);
+  const statusText = confirmation
+    ? confirmation.kind === "unsubscribe"
+      ? `Unfollow ${clean(confirmation.name, 200)}? Saved/cached videos stay · Enter confirm · Esc cancel`
+      : confirmation.kind === "remove-saved"
+        ? `Remove “${clean(confirmation.title, 200)}” from Watch Later? Enter confirm · Esc cancel`
+        : confirmation.kind === "remove-playlist"
+          ? `Remove “${clean(confirmation.title, 200)}” from ${clean(confirmation.playlist, 100)}? Enter confirm · Esc cancel`
+          : confirmation.kind === "unlike"
+            ? `Remove “${clean(confirmation.title, 200)}” from Liked? Enter confirm · Esc cancel`
+            : confirmation.kind === "clear-viewed"
+              ? `Clear watched/visit state for “${clean(confirmation.title, 200)}”? Enter confirm · Esc cancel`
+              : confirmation.kind === "clear-visits"
+                ? `Clear imported visits for “${clean(confirmation.title, 200)}”? Enter confirm · Esc cancel`
+                : confirmation.kind === "delete-download"
+                  ? `Delete this local download for “${clean(confirmation.title, 200)}”? Enter confirm · Esc cancel`
+                  : `Dismiss “${clean(confirmation.title, 200)}” from Inbox? Enter confirm · Esc cancel`
+    : queueError ||
+      (status === "Local library · No refresh requested." ? "Offline · refresh is manual" : status);
   const summary = [marked.size ? `${marked.size} selected` : "", noteSummary]
     .filter(Boolean)
     .join(" · ");
@@ -1528,6 +1690,7 @@ export const App = ({
           <CompactPreview
             video={selected}
             config={thumbnailConfig}
+            showThumbnail={showThumbnails}
             directory={directory}
             version={imageVersion}
             width={width}
@@ -1567,10 +1730,7 @@ export const App = ({
           paddingLeft={1}
           paddingRight={1}
         >
-          <Line
-            width={statusWidth}
-            fg={queueError ? colors.red : busy ? colors.yellow : colors.subtle}
-          >
+          <Line width={statusWidth} fg={queueError ? colors.red : colors.yellow}>
             {compactStatus(statusText, statusWidth)}
           </Line>
           {summaryWidth > 0 && (

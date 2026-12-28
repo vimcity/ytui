@@ -15,12 +15,11 @@ import {
 import type { RuntimeConfig } from "./config.js";
 import { runCommand, launchPlayer } from "./process.js";
 import { atomicWrite } from "./storage.js";
+import { decodePublishedDate, mergePublishedDate } from "./publishedDate.js";
 
 export { loadRuntimeConfig, type RuntimeConfig } from "./config.js";
 export { stopAllCommands, stopPlayer } from "./process.js";
 
-const timestamp = (value: unknown) =>
-  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
 const integer = (value: unknown) =>
   typeof value === "number" &&
   Number.isFinite(value) &&
@@ -78,7 +77,7 @@ export const refreshChannel = async (
       channel: channelName,
       title: clean(typeof entry.title === "string" ? entry.title : "Untitled video", 500),
       duration: integer(entry.duration),
-      published: timestamp(entry.timestamp),
+      ...decodePublishedDate(entry, "approximate"),
       discovered_at: now(),
       description:
         typeof entry.description === "string" ? cleanMultiline(entry.description, 10_000) : null,
@@ -118,17 +117,31 @@ export const mergeRefresh = (
 
 const mergeVideo = (existing: Video, update: Video): Video => {
   // Sparse discovery and delayed detail jobs must preserve current user-owned state.
+  const fields = [
+    "channel_id",
+    "channel",
+    "title",
+    "duration",
+    "description",
+    "view_count",
+    "like_count",
+    "comment_count",
+    "thumbnail_url",
+    "dearrow_thumbnail_url",
+    "details_fetched_at",
+    "metadata_checked_at",
+    "metadata_unavailable",
+  ] as const;
   const metadata = Object.fromEntries(
-    Object.entries(update).filter(([, value]) => value !== null && value !== undefined),
+    fields
+      .filter((field) => update[field] !== null && update[field] !== undefined)
+      .map((field) => [field, update[field]]),
   );
+  const { published_source: _source, ...current } = existing;
   return {
-    ...existing,
+    ...current,
     ...metadata,
-    watched: existing.watched,
-    later: existing.later,
-    dismissed: existing.dismissed,
-    decision: existing.decision,
-    note: existing.note,
+    ...mergePublishedDate(existing, update),
     discovered_at: existing.discovered_at ?? update.discovered_at ?? now(),
   } as Video;
 };
@@ -141,7 +154,7 @@ export const mergeVideoDetails = (library: Library, video: Video): Library => ({
 });
 
 export const VIDEO_DETAIL_FIELDS =
-  "%(.{id,channel_id,channel,title,duration,timestamp,description,view_count,like_count,comment_count})j";
+  "%(.{id,channel_id,channel,title,duration,timestamp,release_timestamp,upload_date,description,view_count,like_count,comment_count})j";
 export const DETAILS_MAX_AGE_SECONDS = 24 * 60 * 60;
 
 export const fetchVideoDetails = async (
@@ -190,7 +203,7 @@ export const fetchVideoDetails = async (
       title: typeof data.title === "string" ? clean(data.title, 500) : video.title,
       channel: typeof data.channel === "string" ? clean(data.channel, 200) : video.channel,
       duration: integer(data.duration) ?? video.duration,
-      published: timestamp(data.timestamp) ?? video.published,
+      ...mergePublishedDate(video, decodePublishedDate(data, "upload_timestamp")),
       description:
         typeof data.description === "string"
           ? cleanMultiline(data.description, 10_000)

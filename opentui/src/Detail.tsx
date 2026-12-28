@@ -1,6 +1,7 @@
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import type { RuntimeConfig } from "./config.js";
+import { CachedThumbnail } from "./CachedThumbnail.js";
 import { DescriptionLink } from "./DescriptionLink.js";
 import { descriptionParts } from "./links.js";
 import { clean, compact, videoUrl, type Video } from "./model.js";
@@ -16,6 +17,7 @@ export function Detail({
   width,
   height,
   config,
+  showThumbnail = true,
   directory,
   imageVersion,
   scrollRef,
@@ -33,13 +35,17 @@ export function Detail({
   width: number;
   height: number;
   config: RuntimeConfig;
+  showThumbnail?: boolean;
   directory: string;
   imageVersion: number;
   scrollRef: RefObject<ScrollBoxRenderable | null>;
 }) {
-  const [imageError, setImageError] = useState<string | null>(null);
+  const thumbnail = video ? cachedThumbnail(video, config, directory) : null;
+  const imageKey = `${thumbnail}-${imageVersion}`;
+  const [failedImage, setFailedImage] = useState<{ key: string; message: string } | null>(null);
+  const imageError = failedImage?.key === imageKey ? failedImage.message : null;
+  useEffect(() => setFailedImage(null), [imageKey]);
   useEffect(() => {
-    setImageError(null);
     scrollRef.current?.scrollTo(0);
   }, [video?.id, imageVersion, scrollRef]);
   const parts = useMemo(
@@ -63,7 +69,6 @@ export function Detail({
   useEffect(revealLink, [linkIndex, scrollRef, width, height]);
   if (!video) return <EmptyState lines={["No video selected."]} />;
 
-  const thumbnail = cachedThumbnail(video, config, directory);
   const sideBySide = width >= 86 && height >= 14 && Boolean(thumbnail) && !imageError;
   const mediaWidth = sideBySide ? Math.min(44, Math.floor((width - 2) * 0.38)) : 0;
   const contentWidth = Math.max(1, width - 2 - (sideBySide ? mediaWidth + 2 : 0));
@@ -156,18 +161,19 @@ export function Detail({
   );
 
   const media =
-    thumbnail && imageHeight > 0 && !imageError ? (
-      <image
+    showThumbnail && thumbnail && imageHeight > 0 && !imageError ? (
+      <CachedThumbnail
         id="selected-thumbnail"
-        key={`${thumbnail}-${imageVersion}`}
-        source={thumbnail}
-        fit="fit"
+        path={thumbnail}
+        version={imageVersion}
         protocol={config.imageProtocol}
         width={sideBySide ? mediaWidth : contentWidth}
         height={imageHeight}
-        flexShrink={0}
         onError={(error: unknown) =>
-          setImageError(clean(String(error instanceof Error ? error.message : error), 3000))
+          setFailedImage({
+            key: imageKey,
+            message: clean(String(error instanceof Error ? error.message : error), 3000),
+          })
         }
       />
     ) : imageSpace > 0 ? (

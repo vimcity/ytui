@@ -74,6 +74,7 @@ test("search is flat, bounded, ordered, deduplicated and reports missing identit
   const args = JSON.parse(readFileSync(log, "utf8")) as string[];
   expect(args).toContain("--flat-playlist");
   expect(args).toContain("--ignore-config");
+  expect(args[args.indexOf("--extractor-args") + 1]).toBe("youtubetab:approximate_date");
   expect(args.slice(-2)).toEqual(["--", "ytsearch40:focus music; $(no shell)"]);
   expect(args[args.indexOf("--playlist-start") + 1]).toBe("21");
   expect(args[args.indexOf("--playlist-end") + 1]).toBe("40");
@@ -135,4 +136,49 @@ test("cancelled remote requests are reaped and return no results", async () => {
   await Bun.sleep(40);
   controller.abort();
   await expect(pending).rejects.toThrow();
+});
+
+test("flat search dates and projected URL dates share strict fallbacks with distinct provenance", async () => {
+  const dir = temporary();
+  const log = join(dir, "calls");
+  const entries = [
+    { ...entry, timestamp: 1709164801, release_timestamp: 1, upload_date: "20240229" },
+    { ...entry, id: "12345678901", timestamp: 0, release_timestamp: 1709164802 },
+    { ...entry, id: "12345678902", timestamp: "1709164803", upload_date: "20240229" },
+    { ...entry, id: "12345678903", timestamp: -1, upload_date: "20230229" },
+  ];
+  const config = {
+    ...loadRuntimeConfig(join(dir, "none")),
+    ytDlp: executable(
+      dir,
+      `const fs = require('node:fs'); const args = process.argv.slice(2); fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args)+'\\n'); console.log(JSON.stringify(args.includes('--flat-playlist') ? {entries:${JSON.stringify(entries)}} : ${JSON.stringify(entries[0])}));`,
+    ),
+  };
+  const result = await searchVideos("dates", 1, config);
+  expect(
+    result.videos.map(({ published, published_source }) => ({ published, published_source })),
+  ).toEqual([
+    { published: 1709164801, published_source: "approximate" },
+    { published: 1709164802, published_source: "release_timestamp" },
+    { published: 1709164800, published_source: "upload_day" },
+    { published: null, published_source: undefined },
+  ]);
+  const calls = readFileSync(log, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as string[]);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toContain("--flat-playlist");
+  expect(calls[0]![calls[0]!.indexOf("--extractor-args") + 1]).toBe("youtubetab:approximate_date");
+  const opened = await openVideoUrl("https://youtu.be/abcdefghijk", config);
+  expect(opened).toMatchObject({ published: 1709164801, published_source: "upload_timestamp" });
+  const allCalls = readFileSync(log, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as string[]);
+  expect(allCalls).toHaveLength(2);
+  expect(allCalls[1]).not.toContain("--flat-playlist");
+  const projection = allCalls[1]![allCalls[1]!.indexOf("--print") + 1]!;
+  expect(projection).toContain("upload_date");
+  expect(projection).toContain("release_timestamp");
 });

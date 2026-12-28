@@ -94,6 +94,8 @@ export async function previewLinkedPlaylist(
         "--no-warnings",
         "--skip-download",
         "--flat-playlist",
+        "--extractor-args",
+        "youtubetab:approximate_date",
         "--playlist-end",
         "20",
         "--socket-timeout",

@@ -19,7 +19,8 @@ const navigation: Group[] = [
   {
     title: "Search",
     rows: [
-      ["f", "Search YouTube"],
+      ["Ctrl-F", "Search YouTube"],
+      ["f", "Follow / unfollow selected creator"],
       ["o", "Open a video link"],
       ["/", "Filter the local library"],
       ["↑ / ↓ in search", "Recall past queries"],
@@ -54,10 +55,10 @@ const actions: Group[] = [
     rows: [
       ["s", "Save / unsave"],
       ["w", "Mark watched / unwatched"],
-      ["d", "Dismiss / restore"],
+      ["d / Backspace", "Remove from current list / restore; Enter confirms"],
       ["p", "Playlist / creator commands"],
       ["Enter on group", "Expand / collapse sidebar"],
-      ["u", "Subscribe locally (not YouTube)"],
+      ["u", "Follow / unfollow creator (alias for f)"],
     ],
   },
   {

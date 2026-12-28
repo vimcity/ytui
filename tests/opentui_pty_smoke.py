@@ -40,7 +40,7 @@ def main():
             ],
             "videos": [{
                 "id": "abcdefghijk", "channel_id": "UC0000000000000000000001", "channel": "Alpha", "title": "Existing video", "duration": 62,
-                "published": 1700000000, "discovered_at": 123, "watched": False, "later": False, "dismissed": False, "custom_note": "preserve",
+                "published": 1700000000, "published_source": "approximate", "discovered_at": 123, "watched": False, "later": False, "dismissed": False, "custom_note": "preserve",
             }],
             "playlists": {},
         }
@@ -126,7 +126,7 @@ Path(args[args.index('--output') + 1]).write_bytes(base64.b64decode('iVBORw0KGgo
             assert library_path.read_bytes() == before
             slow.unlink()
             count = len(calls.read_text().splitlines())
-            app.send("f")
+            app.send("\x06")
             app.send("quiet focus music")
             assert len(calls.read_text().splitlines()) == count, "typing triggered remote search"
             app.send("\r")

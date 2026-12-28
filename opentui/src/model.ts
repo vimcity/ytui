@@ -1,3 +1,5 @@
+import { publishedSources, type PublishedSource } from "./publishedDate.js";
+
 export type Channel = {
   id: string;
   name: string;
@@ -15,6 +17,7 @@ export type Video = {
   title: string;
   duration: number | null;
   published: number | null;
+  published_source?: PublishedSource;
   description?: string | null;
   view_count?: number | null;
   like_count?: number | null;
@@ -258,6 +261,11 @@ export function validateLibrary(value: unknown): asserts value is Library {
       const number = video[field];
       if (number != null && (!Number.isSafeInteger(number) || number < 0)) fail();
     }
+    if (
+      video.published_source !== undefined &&
+      (!publishedSources.includes(video.published_source) || video.published == null)
+    )
+      fail();
     for (const field of ["description", "thumbnail_url", "dearrow_thumbnail_url"] as const)
       if (video[field] != null && typeof video[field] !== "string") fail();
     if (video.metadata_unavailable != null && typeof video.metadata_unavailable !== "boolean")

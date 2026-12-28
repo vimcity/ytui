@@ -59,7 +59,7 @@ test("linked playlists stay flat, finite and unknown-aware; external opener uses
   const log = join(dir, "args");
   config.ytDlp = executable(
     dir,
-    `const a=process.argv.slice(2);await Bun.write(${JSON.stringify(log)},JSON.stringify(a));console.log(JSON.stringify({title:'Fixture playlist',entries:[{id:'abcdefghijk',title:'Fixture video'}]}))`,
+    `const a=process.argv.slice(2);await Bun.write(${JSON.stringify(log)},JSON.stringify(a));console.log(JSON.stringify({title:'Fixture playlist',entries:[{id:'abcdefghijk',title:'Fixture video',timestamp:1700000000}]}))`,
   );
   const preview = await previewLinkedPlaylist(
     "https://youtube.com/playlist?list=PL_fixture",
@@ -68,8 +68,11 @@ test("linked playlists stay flat, finite and unknown-aware; external opener uses
   );
   expect(preview.videos).toHaveLength(1);
   expect(preview.videos[0]!.channel_id).toBe("");
+  expect(preview.videos[0]!.published).toBe(1700000000);
+  expect(preview.videos[0]!.published_source).toBe("approximate");
   const argv = JSON.parse(readFileSync(log, "utf8")) as string[];
   expect(argv).toContain("--flat-playlist");
+  expect(argv[argv.indexOf("--extractor-args") + 1]).toBe("youtubetab:approximate_date");
   expect(argv[argv.indexOf("--playlist-end") + 1]).toBe("20");
   const browser = executable(
     dir,

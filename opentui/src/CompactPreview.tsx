@@ -1,6 +1,7 @@
 import { TextAttributes } from "@opentui/core";
 import { useEffect, useState } from "react";
 import type { RuntimeConfig } from "./config.js";
+import { CachedThumbnail } from "./CachedThumbnail.js";
 import { clean, type Video } from "./model.js";
 import { cachedThumbnail } from "./services.js";
 import { colors, infoColors } from "./theme.js";
@@ -10,6 +11,7 @@ import { VideoMeta } from "./VideoMeta.js";
 export function CompactPreview({
   video,
   config,
+  showThumbnail = true,
   directory,
   version,
   width,
@@ -19,6 +21,7 @@ export function CompactPreview({
 }: {
   video: Video;
   config: RuntimeConfig;
+  showThumbnail?: boolean;
   directory: string;
   version: number;
   width: number;
@@ -26,11 +29,11 @@ export function CompactPreview({
   status: string | null;
   onExpand: () => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const path = cachedThumbnail(video, config, directory);
-  useEffect(() => {
-    setFailed(false);
-  }, [video.id, path, version]);
+  const imageKey = `${path}-${version}`;
+  const imageFailed = failed === imageKey;
+  useEffect(() => setFailed(null), [imageKey]);
   const imageWidth = Math.min(Math.floor(width * 0.38), Math.floor((height * 32) / 9));
   const copyWidth = Math.max(1, width - imageWidth - 4);
   return (
@@ -55,22 +58,23 @@ export function CompactPreview({
         justifyContent="center"
         alignItems="center"
       >
-        {path && !failed ? (
-          <image
+        {showThumbnail && path && !imageFailed ? (
+          <CachedThumbnail
             id="compact-thumbnail"
-            key={`${path}-${version}`}
-            source={path}
+            path={path}
+            version={version}
             protocol={config.imageProtocol}
-            fit="fit"
             width={imageWidth}
             height={height}
-            onError={() => setFailed(true)}
+            onError={() => setFailed(imageKey)}
           />
-        ) : (
+        ) : showThumbnail ? (
           <text fg={colors.subtle} wrapMode="word">
-            {failed ? "Image unavailable · i retries" : (status ?? "Image not cached · i loads")}
+            {imageFailed
+              ? "Image unavailable · i retries"
+              : (status ?? "Image not cached · i loads")}
           </text>
-        )}
+        ) : null}
       </box>
       <box
         width={copyWidth}

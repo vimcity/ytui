@@ -195,3 +195,100 @@ test("refresh_concurrency is configurable but bounded", () => {
     expect(() => loadRuntimeConfig(path)).toThrow("refresh_concurrency");
   }
 });
+
+test("channel dates stay flat and bounded in one process with approximate-date extraction", async () => {
+  const dir = temporary();
+  const log = join(dir, "calls");
+  const channel = channels(1)[0]!;
+  const entries = [
+    { id: "abcdefghijk", timestamp: 123, release_timestamp: 456, upload_date: "20240229" },
+    { id: "12345678901", timestamp: -1, release_timestamp: 456 },
+    { id: "12345678902", timestamp: 1.5, upload_date: "20240229" },
+    { id: "12345678903", upload_date: "20230229" },
+    { id: "12345678904", timestamp: 789 },
+  ];
+  const config = {
+    ...loadRuntimeConfig(join(dir, "none")),
+    videosPerCreator: 4,
+    ytDlp: executable(
+      dir,
+      `require('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify(process.argv.slice(2))+'\\n');console.log(JSON.stringify({channel_id:${JSON.stringify(channel.id)},entries:${JSON.stringify(entries)}}));`,
+    ),
+  };
+  const { refreshChannel } = await import("../src/services.js");
+  const result = await refreshChannel(channel, config);
+  expect(
+    result.videos.map(({ published, published_source }) => ({ published, published_source })),
+  ).toEqual([
+    { published: 123, published_source: "approximate" },
+    { published: 456, published_source: "release_timestamp" },
+    { published: 1709164800, published_source: "upload_day" },
+    { published: null, published_source: undefined },
+  ]);
+  const calls = readFileSync(log, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line) as string[]);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toContain("--flat-playlist");
+  expect(calls[0]![calls[0]!.indexOf("--playlist-end") + 1]).toBe("4");
+  expect(calls[0]![calls[0]!.indexOf("--extractor-args") + 1]).toBe("youtubetab:approximate_date");
+});
+
+test("projected details fall back to upload day/release dates and preserve unknown dates through TTL", async () => {
+  const dir = temporary();
+  const response = join(dir, "response.json");
+  const log = join(dir, "calls");
+  const video = { ...fixture().videos[0]!, published: null };
+  const config = {
+    ...loadRuntimeConfig(join(dir, "none")),
+    ytDlp: executable(
+      dir,
+      `const fs = require('node:fs'); fs.appendFileSync(${JSON.stringify(log)},'called\\n');console.log(fs.readFileSync(${JSON.stringify(response)},'utf8'));`,
+    ),
+  };
+  const reply = (date: object) =>
+    writeFileSync(
+      response,
+      JSON.stringify({ id: video.id, channel_id: video.channel_id, ...date }),
+    );
+  expect(VIDEO_DETAIL_FIELDS).toContain("release_timestamp");
+  expect(VIDEO_DETAIL_FIELDS).toContain("upload_date");
+  reply({ timestamp: "invalid", upload_date: "20240229" });
+  const day = await fetchVideoDetails(video, config);
+  expect(day.video).toMatchObject({ published: 1709164800, published_source: "upload_day" });
+  expect((await fetchVideoDetails(day.video, { ...config, ytDlp: "/must-not-run" })).cached).toBe(
+    true,
+  );
+  expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
+  reply({ timestamp: 0, release_timestamp: 1800000000, upload_date: "20240229" });
+  const release = await fetchVideoDetails(video, config);
+  expect(release.video).toMatchObject({
+    published: 1800000000,
+    published_source: "release_timestamp",
+  });
+  reply({ timestamp: 1709164801, upload_date: "20240229" });
+  const exact = await fetchVideoDetails(day.video, config, undefined, true);
+  expect(exact.video).toMatchObject({
+    published: 1709164801,
+    published_source: "upload_timestamp",
+  });
+  reply({ timestamp: -1, release_timestamp: 1.5, upload_date: "20230229" });
+  const unknown = await fetchVideoDetails(video, config);
+  expect(unknown.video.published).toBeNull();
+  expect(unknown.video.published_source).toBeUndefined();
+  expect(
+    (await fetchVideoDetails(unknown.video, { ...config, ytDlp: "/must-not-run" })).cached,
+  ).toBe(true);
+  const preserved = await fetchVideoDetails(exact.video, config, undefined, true);
+  expect(preserved.video).toMatchObject({
+    published: 1709164801,
+    published_source: "upload_timestamp",
+  });
+  reply({ timestamp: 0, upload_date: "20240229" });
+  const noDowngrade = await fetchVideoDetails(exact.video, config, undefined, true);
+  expect(noDowngrade.video).toMatchObject({
+    published: 1709164801,
+    published_source: "upload_timestamp",
+  });
+});
