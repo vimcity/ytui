@@ -15,7 +15,7 @@ pty_smoke.BINARY = ROOT / "target/release/ytui-opentui"
 
 
 def main():
-    assert pty_smoke.BINARY.exists(), "Run task opentui:build first"
+    assert pty_smoke.BINARY.exists(), "Run task build first"
     sessions = []
     with tempfile.TemporaryDirectory(prefix="ytui-opentui-review-") as directory:
         home = Path(directory)

@@ -4,7 +4,7 @@
 
 The promotional cut has a small, warm-colored **key badge on the right**. `scripts/record-kitty.py` timestamps only the keys its own demo automation sends to its disposable Kitty window. `scripts/export-demo.py` adds the badge during export and scales both the footage and key timings to 2× speed.
 
-It is an export overlay, **not a live terminal plugin or global keyboard logger**. No accessibility/input-monitoring permission or additional GUI app is used. The only typed text is the scripted public queries “Vsauce” and “Ali Abdaal.” Do not reuse this logging path for credential-entry automation.
+It is an export overlay, **not a live terminal plugin or global keyboard logger**. No accessibility/input-monitoring permission or additional GUI app is used. The only typed text is the scripted public query “Vsauce” and local filter “Casually Explained.” Do not reuse this logging path for credential-entry automation.
 
 ## Could this live in Rex?
 

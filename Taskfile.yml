@@ -2,9 +2,9 @@ version: "3"
 
 tasks:
   default:
-    desc: Build and launch the OpenTUI app
+    desc: List available commands
     cmds:
-      - task: run
+      - task --list
 
   migrate:
     desc: Import legacy TSV files into the OpenTUI library
@@ -12,56 +12,52 @@ tasks:
       - cargo run --locked --offline --bin ytui-legacy-import -- --legacy-dir "$HOME/.config/ytui"
 
   run:
-    desc: Build the OpenTUI standalone binary and launch your local ytui library
-    deps: [opentui:build]
+    desc: Build the OpenTUI app and launch your local ytui library
+    deps: [build]
     cmds:
       - ./target/release/ytui-opentui
 
-  opentui:
-    desc: Launch the OpenTUI/TypeScript implementation
-    cmds:
-      - cd opentui && bun run src/index.tsx
-
-  opentui:install:
+  ui-install:
     desc: Install the cached OpenTUI/Bun dependencies
+    internal: true
     cmds:
       - cd opentui && bun install --offline --frozen-lockfile
 
-  opentui:typecheck:
+  ui-typecheck:
     desc: Typecheck the OpenTUI implementation
-    deps: [opentui:install]
+    internal: true
+    deps: [ui-install]
     cmds:
       - cd opentui && ./node_modules/.bin/tsc --noEmit
 
-  opentui:build:
+  ui-build:
     desc: Compile the OpenTUI app into a standalone binary
-    deps: [opentui:typecheck]
+    internal: true
+    deps: [ui-typecheck]
     cmds:
       - mkdir -p target/release
       - cd opentui && bun build src/index.tsx --compile --outfile ../target/release/ytui-opentui
 
-  legacy:build:
-    desc: Build the one-time Rust legacy TSV importer
-    cmds:
-      - cargo build --release --locked --offline --bin ytui-legacy-import
-
   build:
-    desc: Build the OpenTUI app and legacy migration utility
-    deps: [legacy:build, opentui:build]
+    desc: Build the OpenTUI app
+    deps: [ui-build]
 
   dev:
     desc: Run OpenTUI from source
-    deps: [opentui]
+    cmds:
+      - cd opentui && bun run src/index.tsx
 
-  opentui:test:
+  ui-test:
     desc: Test OpenTUI models, services, storage, and rendered keyboard interactions
-    deps: [opentui:install]
+    internal: true
+    deps: [ui-install]
     cmds:
       - cd opentui && bun test tests
 
-  opentui:smoke:
+  ui-smoke:
     desc: Test the compiled OpenTUI binary in an isolated offline PTY
-    deps: [opentui:build]
+    internal: true
+    deps: [ui-build]
     cmds:
       - python3 tests/opentui_pty_smoke.py
       - python3 tests/opentui_library_smoke.py
@@ -70,17 +66,12 @@ tasks:
   test:
     desc: Run both OpenTUI and Rust regression suites
     cmds:
-      - task: opentui:test
+      - task: ui-test
       - cargo test --locked --offline
-
-  check:
-    desc: Check compilation without producing a binary
-    cmds:
-      - cargo check --locked --offline
 
   lint:
     desc: Run Rust Clippy and OpenTUI lint/type checks
-    deps: [opentui:install]
+    deps: [ui-install]
     cmds:
       - cargo clippy --locked --offline --all-targets -- -D warnings
       - cd opentui && bun run lint
@@ -88,14 +79,14 @@ tasks:
 
   fmt:
     desc: Check Rust and OpenTUI formatting
-    deps: [opentui:install]
+    deps: [ui-install]
     cmds:
       - cargo fmt --all -- --check
       - cd opentui && bun run format:check
 
-  fmt:write:
+  fmt-write:
     desc: Format Rust and OpenTUI source files
-    deps: [opentui:install]
+    deps: [ui-install]
     cmds:
       - cargo fmt --all
       - cd opentui && bun run format
@@ -107,11 +98,11 @@ tasks:
       - task: build
       - task: test
       - task: lint
-      - task: opentui:smoke
+      - task: ui-smoke
 
   install:
     desc: Install OpenTUI as ytui and preserve the old script as ytui-legacy
-    deps: [opentui:build]
+    deps: [build]
     cmds:
       - |
         set -e

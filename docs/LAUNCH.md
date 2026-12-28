@@ -32,7 +32,7 @@ ytui is a keyboard-first YouTube inbox for the terminal, built with Bun, TypeScr
 
 Source and setup: https://github.com/vimcity/ytui
 
-This 28-second demo is a native Kitty window recording at 2× speed with a recording-only key badge, using a separate demo library with public uploads and thumbnails from Ali Abdaal, ThePrimeagen, and Vsauce. It does not show my personal saved videos or watch history. Save/follow choices are staged; the search sequence replays cached public results rather than making a live search. Creator appearances do not imply endorsement.
+This 28-second demo is a native Kitty window recording at 2× speed with a recording-only key badge, using a separate demo library with public uploads and thumbnails from Vsauce, Casually Explained, and Kurzgesagt. It does not show my personal saved videos or watch history. Save/follow choices are staged; the search sequence replays cached public results rather than making a live search. Creator appearances do not imply endorsement.
 
 Shown: keyboard navigation, Watch Later, confirmed removal, explicit search, follow/unfollow confirmation, local filtering, and searchable help.
 
@@ -41,7 +41,7 @@ Also implemented: explicit mpv playback, downloads, Google Takeout import, and o
 #ytui #OpenTUI #Terminal
 ```
 
-The current cut is 28 seconds; automatic YouTube chapters are intentionally omitted. Optional action captions have 2×-adjusted timings. Internal timings live in `target/demo/ytui-demo-refined.json`; review them after any edit.
+The current cut is 28 seconds; automatic YouTube chapters are intentionally omitted. Optional action captions have 2×-adjusted timings. Internal timings live in `target/demo/ytui-demo-creators.json`; review them after any edit.
 
 ## Video tags
 
@@ -62,5 +62,5 @@ Use tags as accurate labels, not keyword stuffing. Do not tag the sample creator
 - Keep the sample-library/search-replay disclosure. Public metadata fetching demonstrates that specific retrieval, not all live workflows.
 - No real video/audio or model inference was recorded; do not imply otherwise. The demo is silent.
 - Public creator names and thumbnail artwork belong to their respective owners. They are shown within the app for demonstration, not offered as standalone assets or endorsements. Repository MIT licensing does not relicense third-party artwork.
-- No release binaries, account sync, automatic refresh, guaranteed service uptime, or model-quality claims. See [current limitations](../README.md#limitations).
+- No release binaries, account sync, automatic refresh, guaranteed service uptime, or model-quality claims. See [current limitations](../README.md#limits).
 - Review before pushing, changing the GitHub About section, uploading a video, or posting externally.

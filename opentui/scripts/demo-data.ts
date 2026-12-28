@@ -14,7 +14,7 @@ const config = {
   ...loadRuntimeConfig(join(directory, "absent.toml")),
   thumbnailMode: "url" as const,
 };
-const handles = ["aliabdaal", "ThePrimeagen", "Vsauce"];
+const handles = ["Vsauce", "CasuallyExplained", "kurzgesagt"];
 const library: Library = { schema_version: 1, channels: [], videos: [], playlists: {} };
 try {
   for (const handle of handles) {

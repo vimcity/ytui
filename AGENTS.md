@@ -62,10 +62,6 @@ Read `docs/ROADMAP.md` before extending scope. Keep shipping status in README ac
 
 ```sh
 task verify
-# Narrow checks:
-task opentui:test
-task opentui:typecheck
-task opentui:smoke
 ```
 
 When available, run Rust LSP diagnostics as well. A missing LSP is not evidence of a clean check. All automated interaction/provider tests must work offline with fixtures. Separate live-service verification from fixture evidence. Don't launch real video/audio during tests without asking the user.

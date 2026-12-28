@@ -94,7 +94,7 @@ def main():
     kitty, kitten = shutil.which("kitty"), shutil.which("kitten")
     require(kitty and kitten, "Kitty and kitten are required")
     binary = ROOT / "target/release/ytui-opentui"
-    require(binary.is_file(), "Build the app first: task opentui:build")
+    require(binary.is_file(), "Build the app first: task build")
     require(args.preview or args.helper.is_file(), "Compile scripts/capture-window.swift first")
     deadline = time.monotonic() + 100
     chapters = []
@@ -226,11 +226,11 @@ def main():
             at(35, "/")
             check("filter input ready", lambda: "Filter videos" in terminal.screen())
             phase("Local filtering and keyboard help")
-            for index, char in enumerate("Ali Abdaal", 1):
-                terminal.send(char, display="Ali Abdaal"[:index], action="Type filter")
+            for index, char in enumerate("Casually Explained", 1):
+                terminal.send(char, display="Casually Explained"[:index], action="Type filter")
                 time.sleep(0.13)
             at(38)
-            check("Ali Abdaal local filter visible", lambda: "Filter: Ali Abdaal" in terminal.screen())
+            check("Casually Explained local filter visible", lambda: "Filter: Casually Explained" in terminal.screen())
             at(41, "\x1b")
             at(43, "?")
             check("help visible", lambda: "Ctrl-F" in terminal.screen() and "Move around" in terminal.screen())

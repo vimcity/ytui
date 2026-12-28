@@ -2,7 +2,7 @@
 
 **Your creators. Your pace.** A local-first YouTube inbox for the terminal. Follow creators you choose, browse their uploads, search when you want, and save videos for later—without recommendations or autoplay.
 
-![ytui running in Kitty](docs/assets/demo.gif)
+![ytui featuring Vsauce, Casually Explained, and Kurzgesagt](docs/assets/demo.gif)
 
 *28-second native terminal demo. Uses a disposable library and public sample metadata; search replays cached results. No personal history or media playback. [Recording details](docs/DEMO.md).*
 
@@ -46,7 +46,7 @@ task verify
 
 ## Limits
 
-No recommendations, autoplay, Google sync, ASR, or playback-progress sync. Explicit network actions contact YouTube/CDN providers. Local-first is not anonymity; downloads are not permission to redistribute. See [details](docs/USAGE.md#limitations).
+No recommendations, autoplay, Google sync, ASR, or playback-progress sync. Explicit network actions contact YouTube/CDN providers. Local-first is not anonymity; downloads are not permission to redistribute. See [details](docs/USAGE.md#boundaries).
 
 ## License
 

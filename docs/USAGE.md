@@ -308,14 +308,7 @@ The standalone migration utility reads `subscriptions.tsv` and `watch-later.tsv`
 task verify
 ```
 
-This runs OpenTUI tests, TypeScript checks, migration-utility tests, strict Clippy, builds, and the OpenTUI compiled-binary PTY suites. Individual tasks:
-
-```sh
-task opentui:test
-task opentui:typecheck
-task opentui:smoke
-task doctor
-```
+This runs OpenTUI tests, TypeScript checks, migration-utility tests, strict Clippy, builds, and the OpenTUI compiled-binary PTY suites. Use `task doctor` separately to check optional runtime tools and config.
 
 Tests use isolated libraries and fake downloader/player/curl/scripts; they don't fetch/play real videos or invoke a real model. Native rendered-frame tests assert the final visible highlight, not merely that a repaint happened. PTY tests check persistence, refresh, player failures, exports, cancellation/reaping, and terminal restoration. LSP diagnostics complement—not replace—the compiler/tests.
 

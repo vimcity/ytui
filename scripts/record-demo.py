@@ -271,8 +271,8 @@ def record(args):
             home = Path(directory)
             baseline, data, calls, env, source_hash = prepare(args.snapshot, home, args.query)
             local_query = (
-                "Ali Abdaal"
-                if any(video.get("channel") == "Ali Abdaal" for video in baseline["videos"])
+                "Casually Explained"
+                if any(video.get("channel") == "Casually Explained" for video in baseline["videos"])
                 else args.query
             )
             library_path = data / "library.json"
