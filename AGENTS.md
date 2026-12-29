@@ -11,7 +11,7 @@ This is an intentional creator inbox, not an alternative algorithmic YouTube hom
 - Do not turn missing captions into invented transcripts or titles. Preserve provenance and unknown metadata.
 - Do not modify another installed `ytui`, old shell TSVs, or browser credentials without explicit consent.
 
-Read `docs/ROADMAP.md` before extending scope. Keep shipping status in README accurate. OpenTUI is the only app UI. Rust is retained only as a one-time legacy TSV migration utility.
+Keep the product contract in this file and shipping status in README accurate. OpenTUI is the only app UI. Rust is retained only as a one-time legacy TSV migration utility; don't expand scope without explicit user direction.
 
 ## Structure
 

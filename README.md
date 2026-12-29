@@ -1,14 +1,12 @@
 # ytui
 
-**Your creators. Your pace.** A local-first YouTube inbox for the terminal. Follow creators you choose, browse their uploads, search when you want, and save videos for later—without recommendations or autoplay.
+A YouTube inbox for your terminal. Follow creators you choose and browse their uploads without recommendations, autoplay, or a Google account.
 
-![ytui featuring Vsauce, Casually Explained, and Kurzgesagt](docs/assets/demo.gif)
-
-*28-second native terminal demo. Uses a disposable library and public sample metadata; search replays cached results. No personal history or media playback. [Recording details](docs/DEMO.md).*
+![Browsing the creator inbox in ytui](docs/assets/demo.gif)
 
 ## Install
 
-Requires [Bun](https://bun.sh/) and [Task](https://taskfile.dev/). yt-dlp enables search, refresh, captions, and downloads; mpv plays media. These are optional until you use those features.
+You’ll need [Bun](https://bun.sh/) and [Task](https://taskfile.dev/), plus `yt-dlp` for YouTube and `mpv` for playback.
 
 ```sh
 git clone https://github.com/vimcity/ytui.git
@@ -17,37 +15,16 @@ cd ytui
 task run
 ```
 
-The first install may need network access to populate Bun's package cache. The resulting standalone binary is `target/release/ytui-opentui`. `task install` opts in to installing a `ytui` command under `~/.local/bin`.
+Run `task install` to put `ytui` in `~/.local/bin`.
 
-## Use
+## Get started
 
-- `p`: follow a creator you choose
-- `Shift-R`: refresh followed creators (explicit network action)
-- `Ctrl-F`: search YouTube; results stay separate from your library
-- `Enter`: play the selected video
-- `s`: toggle Watch Later · `w`: mark watched
-- `?`: show all shortcuts · `q`: quit
+1. Press `p`, enter `subscribe https://www.youtube.com/@creator` with a channel you want to follow, and press Enter.
+2. Press `Shift-R` to fetch uploads, `Enter` to play, or `s` to save for later.
+3. Press `Ctrl-F` to search YouTube or `?` to see all shortcuts.
 
-Startup is offline. Nothing auto-plays, follows, saves, or refreshes. Search ordering comes from YouTube. Dates are approximate when the provider only supplies estimates; missing dates stay unknown.
+Your library stays on your machine. Startup is offline, and search results stay separate from your inbox.
 
-## What it includes
+Optional: [settings](config.example.toml) · `ytui --help` for Takeout import and other CLI commands.
 
-Creator inbox, Watch Later, playlists, local filters, Takeout import, explicit downloads, and optional transcript notes. AI notes require a separately configured model; missing captions are never invented. No Google sign-in is required.
-
-## Docs
-
-[Full usage and configuration](docs/USAGE.md) · [Roadmap](docs/ROADMAP.md) · [Demo provenance](docs/DEMO.md) · [Implementation review](docs/REVIEW.md)
-
-## Develop
-
-```sh
-task verify
-```
-
-## Limits
-
-No recommendations, autoplay, Google sync, ASR, or playback-progress sync. Explicit network actions contact YouTube/CDN providers. Local-first is not anonymity; downloads are not permission to redistribute. See [details](docs/USAGE.md#boundaries).
-
-## License
-
-[MIT](LICENSE). Original implementation; not a source-code fork of `youtube-tui`.
+[MIT](LICENSE)
